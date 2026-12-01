@@ -7,7 +7,7 @@ const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 const statusBadge = (s) => ({ pending: 'warning', lunas: 'success', batal: 'secondary' }[s] || 'secondary');
 
 function printStruk(o) {
-  const items = (o.details || []).map(d => `<tr><td>${d.nama_barang} x${d.qty}</td><td style="text-align:right">${rp(d.subtotal)}</td></tr>`).join('');
+  const items = (o.details || []).map(d => `<tr><td>${d.nama_barang} x${d.qty}${d.catatan ? `<div style="color:#b23c17;font-size:11px">${d.catatan}</div>` : ''}</td><td style="text-align:right">${rp(d.subtotal)}</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Struk ${o.kode}</title>
   <style>body{font-family:Arial,sans-serif;padding:16px;color:#111} .wrap{max-width:320px;margin:0 auto} h2{margin:0;text-align:center} .muted{color:#666;font-size:12px;text-align:center} table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px} td{padding:4px 0;border-bottom:1px dashed #ddd} .tot td{font-weight:bold;border-bottom:none} .center{text-align:center;font-size:12px;color:#666;margin-top:12px}</style>
   </head><body><div class="wrap">
@@ -37,11 +37,18 @@ function printStruk(o) {
 function OrderCard({ o, staf, showActions }) {
   const readOnly = staf?.role === 'pemilik';
   return (
-    <div className="card card-soft mb-3 border-start border-4 border-warning"><div className="card-body">
+    <div className="card card-soft mb-3 border-start border-4 border-danger"><div className="card-body">
       <div className="d-flex justify-content-between"><div><strong className="text-brand">{o.kode}</strong> <span className={`badge text-bg-${statusBadge(o.status_pembayaran)}`}>{labelStatusPembayaran(o.status_pembayaran)}</span> <span className="badge text-bg-info">{labelStatusPesanan(o.status_pesanan)}</span></div><strong>{rp(o.tot_harga)}</strong></div>
       <div className="small text-secondary mb-2">{o.nama_pelanggan} · {labelTipePesanan(o)} · {o.kuah?.nama || '-'} · Level {o.level} · {new Date(o.dibuat_pada).toLocaleString('id-ID')}</div>
       {o.catatan && <div className="alert alert-warning py-1 px-2 small mb-2">Catatan: {o.catatan}</div>}
-      <div className="small mb-2">{(o.details||[]).map(d => <span key={d.id} className="me-2">{d.nama_barang} <strong>×{d.qty}</strong></span>)}</div>
+      <div className="small mb-2">
+        {(o.details||[]).map(d => (
+          <span key={d.id} className="me-3 d-inline-block">
+            {d.nama_barang} <strong>×{d.qty}</strong>
+            {d.catatan && <span className="text-brand"> ({d.catatan})</span>}
+          </span>
+        ))}
+      </div>
       <div className="d-flex gap-2 flex-wrap">
         {showActions && !readOnly && (
           <>

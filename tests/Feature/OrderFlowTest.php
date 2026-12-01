@@ -41,6 +41,36 @@ class OrderFlowTest extends TestCase
         $this->assertDatabaseCount('pesanan_log', 1);
     }
 
+    public function test_per_item_note_is_saved_and_kept_when_the_order_is_updated(): void
+    {
+        $this->startCustomer();
+
+        $response = $this->postJson(route('customer.order.store'), [
+            'items' => [
+                ['id' => 1, 'qty' => 2, 'catatan' => 'Tanpa sawi'],
+            ],
+            'kuah_id' => 1,
+            'level' => 0,
+        ])->assertCreated();
+
+        $kode = $response->json('kode');
+        $pesanan = Pesanan::with('details')->firstOrFail();
+        $this->assertSame('Tanpa sawi', $pesanan->details->first()->catatan);
+
+        $this->postJson(route('customer.order.store'), [
+            'items' => [
+                ['id' => 1, 'qty' => 1, 'catatan' => 'Pedas ekstra'],
+            ],
+            'kuah_id' => 1,
+            'level' => 2,
+            'edit_kode' => $kode,
+        ])->assertOk();
+
+        $pesanan = Pesanan::with('details')->firstOrFail();
+        $this->assertSame(1, $pesanan->details->count());
+        $this->assertSame('Pedas ekstra', $pesanan->details->first()->catatan);
+    }
+
     public function test_validation_errors_are_shown_in_indonesian(): void
     {
         $this->startCustomer();

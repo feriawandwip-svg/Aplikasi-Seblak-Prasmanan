@@ -6,9 +6,12 @@ export default function StaffLayout({ children, title }) {
   const logout = (e) => { e.preventDefault(); if (confirm('Yakin keluar?')) router.post('/logout'); };
   return (
     <div>
-      <nav className="navbar navbar-expand-lg navbar-dark" style={{ background: '#ff5722' }}>
+      <nav className="navbar navbar-expand-lg navbar-dark navbar-spicy">
         <div className="container">
-          <Link className="navbar-brand fw-bold" href="/kasir"><i className="bi bi-fire me-1"></i>Seblak Prasmanan</Link>
+          <Link className="navbar-brand fw-bold d-inline-flex align-items-center gap-2" href="/kasir">
+            <span className="brand-mark brand-mark-light"><i className="bi bi-fire"></i></span>
+            <span>Seblak Prasmanan</span>
+          </Link>
           <div className="d-flex gap-2 align-items-center ms-auto">
             {staf && ['kasir','admin','pemilik'].includes(staf.role) && <Link href="/kasir" className="btn btn-sm btn-outline-light">Kasir</Link>}
             {staf && ['dapur','admin','pemilik'].includes(staf.role) && <Link href="/dapur" className="btn btn-sm btn-outline-light">Dapur</Link>}

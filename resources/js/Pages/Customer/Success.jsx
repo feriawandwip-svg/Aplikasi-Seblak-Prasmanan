@@ -30,7 +30,10 @@ export default function Success({ pesanan }) {
           <ul className="list-group list-group-flush">
             {(pesanan.details || []).map(d => (
               <li key={d.id} className="list-group-item d-flex justify-content-between px-0">
-                <span>{d.nama_barang} <small className="text-secondary">× {d.qty}</small></span>
+                <span>
+                  {d.nama_barang} <small className="text-secondary">× {d.qty}</small>
+                  {d.catatan && <div className="small text-brand"><i className="bi bi-chat-left-text me-1"></i>{d.catatan}</div>}
+                </span>
                 <strong>{rp(d.subtotal)}</strong>
               </li>
             ))}

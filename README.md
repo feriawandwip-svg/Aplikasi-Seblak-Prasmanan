@@ -4,9 +4,11 @@ Aplikasi pemesanan Seblak Prasmanan berbasis **Laravel 13 + Inertia.js 3 + React
 
 Seluruh antarmuka, pesan validasi, pesan kesalahan, dan halaman error menggunakan **Bahasa Indonesia** (locale `id`).
 
+Tema antarmuka menggunakan palet **merah pedas**: merah cabai `#DC2626`, marun `#991B1B`, oranye cabai rawit `#F97316`, dan latar krem `#FFF5F5`. Variabel warna dipusatkan di `resources/css/app.css` agar konsisten di halaman pelanggan, kasir, dapur, stok, dan QR.
+
 ## Fitur
 
-- **Pelanggan**: pilih makan di tempat/bawa pulang, scan/isi meja, pilih kuah & level pedas, tambah item menu, konfirmasi pesanan tunai, lihat kode pesanan, ubah pesanan selama masih `pending/baru`.
+- **Pelanggan**: pilih makan di tempat/bawa pulang, scan/isi meja, pilih kuah & level pedas, tambah item menu, kelola keranjang lewat drawer (ubah qty, hapus, catatan per item, opsi kuah/level/catatan), konfirmasi pesanan tunai, lihat kode pesanan, ubah pesanan selama masih `pending/baru`.
 - **Kasir**: dasbor KPI, konfirmasi lunas & setujui ke dapur, batalkan pesanan, cetak struk.
 - **Dapur**: antrean pesanan `disetujui_kasir`, tandai selesai/disajikan.
 - **Stok/Admin**: CRUD kategori/menu/kuah/meja, toggle ketersediaan.

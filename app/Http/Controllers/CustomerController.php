@@ -109,9 +109,13 @@ class CustomerController extends Controller
                 $editInvalid = true;
             } else {
                 $items = [];
+                $itemCatatan = [];
                 foreach ($pesanan->details as $d) {
                     if ($d->id_menu_item) {
                         $items[(string) $d->id_menu_item] = (int) $d->qty;
+                        if ($d->catatan) {
+                            $itemCatatan[(string) $d->id_menu_item] = $d->catatan;
+                        }
                     }
                 }
                 $editData = [
@@ -120,6 +124,7 @@ class CustomerController extends Controller
                     'level' => (int) $pesanan->level,
                     'catatan' => (string) ($pesanan->catatan ?? ''),
                     'items' => $items,
+                    'itemCatatan' => $itemCatatan,
                 ];
             }
         }
@@ -157,6 +162,7 @@ class CustomerController extends Controller
             'items' => 'required|array|min:1',
             'items.*.id' => 'required|integer|exists:menu_item,id',
             'items.*.qty' => 'required|integer|min:1|max:99',
+            'items.*.catatan' => 'nullable|string|max:100',
             'kuah_id' => 'required|integer|exists:kuah,id',
             'level' => 'required|integer|exists:level_pedas,level',
             'catatan' => 'nullable|string|max:255',
@@ -185,6 +191,7 @@ class CustomerController extends Controller
                 'nama_barang' => $menu->nama,
                 'harga_satuan' => (float) $menu->harga_satuan,
                 'qty' => $qty,
+                'catatan' => trim((string) ($row['catatan'] ?? '')) ?: null,
                 'subtotal' => round((float) $menu->harga_satuan * $qty, 2),
             ];
         }

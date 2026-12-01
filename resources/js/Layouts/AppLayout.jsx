@@ -4,10 +4,11 @@ export default function AppLayout({ children, title }) {
   const { flash } = usePage().props;
   return (
     <div>
-      <nav className="navbar navbar-expand-lg bg-white border-bottom sticky-top">
+      <nav className="navbar navbar-expand-lg navbar-app sticky-top">
         <div className="container">
-          <Link className="navbar-brand fw-bold text-brand" href="/">
-            <i className="bi bi-fire me-1"></i>Seblak Prasmanan
+          <Link className="navbar-brand fw-bold d-inline-flex align-items-center gap-2" href="/">
+            <span className="brand-mark"><i className="bi bi-fire"></i></span>
+            <span>Seblak <span className="text-brand">Prasmanan</span></span>
           </Link>
           {title && <span className="text-secondary small ms-auto">{title}</span>}
         </div>

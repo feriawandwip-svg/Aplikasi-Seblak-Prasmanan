@@ -10,7 +10,7 @@ class PesananDetail extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['id_pesanan', 'id_menu_item', 'nama_barang', 'harga_satuan', 'qty', 'subtotal'];
+    protected $fillable = ['id_pesanan', 'id_menu_item', 'nama_barang', 'harga_satuan', 'qty', 'catatan', 'subtotal'];
 
     protected $casts = ['harga_satuan' => 'decimal:2', 'subtotal' => 'decimal:2'];
 }

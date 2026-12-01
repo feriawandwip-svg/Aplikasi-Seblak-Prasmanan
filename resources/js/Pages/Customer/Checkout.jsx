@@ -30,7 +30,11 @@ export default function Checkout({ nama, tipe, meja, levelMap }) {
     if (!cart || !cart.kuahId || !Object.keys(cart.items || {}).length) { setErr('Keranjang belum lengkap.'); return; }
     setLoading(true); setErr('');
     const payload = {
-      items: Object.keys(cart.items).map(id => ({ id: +id, qty: +cart.items[id].qty })),
+      items: Object.keys(cart.items).map(id => ({
+        id: +id,
+        qty: +cart.items[id].qty,
+        catatan: cart.items[id].catatan || undefined,
+      })),
       kuah_id: cart.kuahId, level: cart.level, catatan,
     };
     if (cart.editKode) payload.edit_kode = cart.editKode;
@@ -64,7 +68,10 @@ export default function Checkout({ nama, tipe, meja, levelMap }) {
               <ul className="list-group list-group-flush mb-2">
                 {Object.values(cart.items || {}).map(it => (
                   <li key={it.id} className="list-group-item d-flex justify-content-between px-0">
-                    <span>{it.nama} <small className="text-secondary">× {it.qty}</small></span>
+                    <span>
+                      {it.nama} <small className="text-secondary">× {it.qty}</small>
+                      {it.catatan && <div className="small text-brand"><i className="bi bi-chat-left-text me-1"></i>{it.catatan}</div>}
+                    </span>
                     <strong>{rp(it.harga * it.qty)}</strong>
                   </li>
                 ))}

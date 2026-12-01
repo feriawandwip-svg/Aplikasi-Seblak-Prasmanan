@@ -1,0 +1,26 @@
+@import "bootstrap/dist/css/bootstrap.min.css";
+@import "bootstrap-icons/font/bootstrap-icons.min.css";
+
+:root {
+  --brand: #ff5722;
+  --brand-dark: #e64a19;
+  --cream: #fff7f2;
+}
+
+body {
+  background: linear-gradient(180deg, #fffaf7 0%, var(--cream) 100%);
+  min-height: 100vh;
+}
+
+.text-brand { color: var(--brand) !important; }
+.btn-brand { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn-brand:hover, .btn-brand:focus { background: var(--brand-dark); border-color: var(--brand-dark); color: #fff; }
+.card-soft { border: 0; border-radius: 1rem; box-shadow: 0 10px 30px rgba(62, 39, 35, 0.08); }
+.hero-badge { background: rgba(255, 87, 34, 0.1); color: var(--brand); }
+
+@media print {
+  body { background: #fff !important; }
+  nav, .btn, .no-print { display: none !important; }
+  .card-soft { box-shadow: none !important; border: 1px solid #ddd !important; }
+  .print-area { display: block !important; }
+}

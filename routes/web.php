@@ -1,0 +1,60 @@
+<?php
+
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\DapurController;
+use App\Http\Controllers\KasirController;
+use App\Http\Controllers\QrController;
+use App\Http\Controllers\StaffAuthController;
+use App\Http\Controllers\StokController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', [CustomerController::class, 'index'])->name('customer.index');
+Route::post('/mulai', [CustomerController::class, 'start'])->name('customer.start');
+Route::get('/menu', [CustomerController::class, 'menu'])->name('customer.menu');
+Route::get('/checkout', [CustomerController::class, 'checkout'])->name('customer.checkout');
+Route::post('/pesan', [CustomerController::class, 'storeOrder'])->name('customer.order.store');
+Route::get('/sukses/{kode}', [CustomerController::class, 'success'])->name('customer.success');
+
+Route::get('/login', [StaffAuthController::class, 'showLogin'])->name('staff.login');
+Route::post('/login', [StaffAuthController::class, 'login'])
+    ->middleware('throttle:6,1')
+    ->name('staff.login.post');
+Route::post('/logout', [StaffAuthController::class, 'logout'])->name('staff.logout');
+
+Route::middleware('staff.auth')->group(function () {
+    Route::get('/password', [StaffAuthController::class, 'showChangePassword'])->name('staff.password');
+    Route::post('/password', [StaffAuthController::class, 'updatePassword'])->name('staff.password.update');
+
+    Route::middleware('staff.auth:kasir,admin,pemilik')->group(function () {
+        Route::get('/kasir', [KasirController::class, 'index'])->name('kasir.index');
+        Route::post('/kasir/pesanan/{id}/lunas', [KasirController::class, 'confirmPaid'])->name('kasir.lunas');
+        Route::post('/kasir/pesanan/{id}/batal', [KasirController::class, 'cancel'])->name('kasir.batal');
+
+        Route::get('/stok', [StokController::class, 'index'])->name('stok.index');
+        Route::post('/stok/kategori', [StokController::class, 'storeKategori'])->name('stok.kategori.store');
+        Route::put('/stok/kategori/{id}', [StokController::class, 'updateKategori'])->name('stok.kategori.update');
+        Route::delete('/stok/kategori/{id}', [StokController::class, 'destroyKategori'])->name('stok.kategori.destroy');
+
+        Route::post('/stok/menu', [StokController::class, 'storeMenu'])->name('stok.menu.store');
+        Route::put('/stok/menu/{id}', [StokController::class, 'updateMenu'])->name('stok.menu.update');
+        Route::delete('/stok/menu/{id}', [StokController::class, 'destroyMenu'])->name('stok.menu.destroy');
+        Route::post('/stok/menu/{id}/toggle', [StokController::class, 'toggleMenu'])->name('stok.menu.toggle');
+
+        Route::post('/stok/kuah', [StokController::class, 'storeKuah'])->name('stok.kuah.store');
+        Route::put('/stok/kuah/{id}', [StokController::class, 'updateKuah'])->name('stok.kuah.update');
+        Route::delete('/stok/kuah/{id}', [StokController::class, 'destroyKuah'])->name('stok.kuah.destroy');
+        Route::post('/stok/kuah/{id}/toggle', [StokController::class, 'toggleKuah'])->name('stok.kuah.toggle');
+
+        Route::post('/stok/meja', [StokController::class, 'storeMeja'])->name('stok.meja.store');
+        Route::put('/stok/meja/{id}', [StokController::class, 'updateMeja'])->name('stok.meja.update');
+        Route::delete('/stok/meja/{id}', [StokController::class, 'destroyMeja'])->name('stok.meja.destroy');
+        Route::post('/stok/meja/{id}/toggle', [StokController::class, 'toggleMeja'])->name('stok.meja.toggle');
+
+        Route::get('/qr', [QrController::class, 'index'])->name('qr.index');
+    });
+
+    Route::middleware('staff.auth:dapur,admin,pemilik')->group(function () {
+        Route::get('/dapur', [DapurController::class, 'index'])->name('dapur.index');
+        Route::post('/dapur/pesanan/{id}/selesai', [DapurController::class, 'finish'])->name('dapur.selesai');
+    });
+});

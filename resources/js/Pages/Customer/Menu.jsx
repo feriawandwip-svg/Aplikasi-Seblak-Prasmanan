@@ -131,8 +131,10 @@ function MenuPhoto({ item }) {
 
   useEffect(() => { setFailed(false); }, [src]);
 
+  // Slot foto: tanpa `src`, kartu memakai placeholder netral yang siap diisi
+  // lewat upload Stok/Menu atau peta manual di `resources/js/config/fotoMenu.js`.
   return (
-    <div className="menu-photo">
+    <div className="menu-photo" data-foto-slot={item.id}>
       {src && !failed ? (
         <img
           src={src}

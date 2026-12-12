@@ -54,47 +54,6 @@ class SeblakSeeder extends Seeder
     ];
 
     /**
-     * Foto bawaan untuk tiap menu (relatif terhadap folder public).
-     *
-     * @var array<string, string>
-     */
-    private array $fotoMenu = [
-        'Kerupuk Bawang' => '/images/menu/kerupuk-mawar.jpg',
-        'Kerupuk Mawar' => '/images/menu/kerupuk-mawar.jpg',
-        'Kerupuk Mie' => '/images/menu/kerupuk-mie.jpg',
-        'Kerupuk Jengkol / Kemplang' => '/images/menu/kerupuk-mie.jpg',
-        'Kerupuk Udang / Warna-warni' => '/images/menu/kerupuk-mawar.jpg',
-        'Makaroni Pipa / Spiral' => '/images/menu/makaroni.jpg',
-        'Mie Kering / Mie Telur' => '/images/menu/mi-instan.jpg',
-        'Cuanki Lidah' => '/images/menu/siomay.jpg',
-        'Cuanki Tahu' => '/images/menu/tahu.jpg',
-        'Siomay Mini' => '/images/menu/siomay.jpg',
-        'Batagor Mini' => '/images/menu/siomay.jpg',
-        'Cilok Kecil / Cireng Mini' => '/images/menu/siomay.jpg',
-        'Chikuwa' => '/images/menu/chikuwa.jpg',
-        'Fish Roll / Fish Cake' => '/images/menu/fish-roll.jpg',
-        'Crab Stick' => '/images/menu/crab-stick.jpg',
-        'Bakso Ikan' => '/images/menu/bakso.jpg',
-        'Bakso Sapi / Ayam' => '/images/menu/bakso.jpg',
-        'Sosis Ayam / Sapi' => '/images/menu/sosis.jpg',
-        'Dumpling Keju / Ayam' => '/images/menu/dumpling-keju.jpg',
-        'Telur Ayam' => '/images/menu/telur-ayam.jpg',
-        'Telur Puyuh Rebus' => '/images/menu/telur-puyuh.jpg',
-        'Ceker Ayam' => '/images/menu/ceker.jpg',
-        'Sayap / Tulang Ayam' => '/images/menu/tulang-ayam.jpg',
-        'Sawi Hijau / Pakcoy' => '/images/menu/sawi.jpg',
-        'Kol / Kubis' => '/images/menu/kol.jpg',
-        'Tauge' => '/images/menu/tauge.jpg',
-        'Jamur Enoki' => '/images/menu/jamur-enoki.jpg',
-        'Jamur Tiram' => '/images/menu/jamur-tiram.jpg',
-        'Es Teh Manis' => '/images/menu/es-teh-manis.jpg',
-        'Es Teh Tawar' => '/images/menu/es-teh-tawar.jpg',
-        'Es Jeruk' => '/images/menu/es-jeruk-manis.jpg',
-        'Lemon Tea' => '/images/menu/es-teh-manis.jpg',
-        'Air Mineral' => '/images/menu/air-mineral-biasa.jpg',
-    ];
-
-    /**
      * Foto bawaan untuk tiap kuah.
      *
      * @var array<string, string>
@@ -155,14 +114,15 @@ class SeblakSeeder extends Seeder
         foreach ($items as [$kode, $nama, $harga, $satuan]) {
             $namaBaru[] = $nama;
             $existing = DB::table('menu_item')->where('nama', $nama)->first();
-            $foto = $existing && $existing->foto ? $existing->foto : ($this->fotoMenu[$nama] ?? null);
 
+            // Kolom `foto` sengaja tidak diisi agar kartu menu memakai slot
+            // placeholder netral. Foto dapat diunggah manual lewat halaman
+            // Stok / Menu tanpa tertimpa saat seeder dijalankan ulang.
             $payload = [
                 'id_kategori' => $kategoriId[$kode],
                 'nama' => $nama,
                 'harga_satuan' => $harga,
                 'satuan' => $satuan,
-                'foto' => $foto,
                 'aktif' => 1,
             ];
 

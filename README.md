@@ -12,7 +12,7 @@ Halaman **/menu** pelanggan memakai 6 kategori standar (`KRP`, `ACI`, `FRZ`, `PR
 
 ## Fitur
 
-- **Pelanggan**: pilih makan di tempat/bawa pulang, scan/isi meja, pilih kuah & level pedas, jelajahi 6 kategori lewat tab sticky (smooth scroll + geser horizontal di ponsel), tambah item menu, kelola keranjang lewat drawer (ubah qty, hapus, catatan per item, opsi kuah/level/catatan), konfirmasi pesanan tunai, lihat kode pesanan, ubah pesanan selama masih `pending/baru`.
+- **Pelanggan**: pilih makan di tempat/bawa pulang, scan/isi meja, racik kuah, jenis seblak (Nyemek/Kuah), rasa, serta level pedas berkarakter (Adem Ayem sampai Pedas Kiamat), jelajahi 6 kategori lewat tab sticky (smooth scroll + geser horizontal di ponsel), tambah item menu, kelola keranjang lewat drawer (ubah qty, hapus, catatan per item, opsi kuah/level/catatan), konfirmasi pesanan tunai, lihat kode pesanan, ubah pesanan selama masih `pending/baru`.
 - **Kasir**: dasbor KPI, konfirmasi lunas & setujui ke dapur, batalkan pesanan, cetak struk.
 - **Dapur**: antrean pesanan `disetujui_kasir`, tandai selesai/disajikan.
 - **Stok/Admin**: CRUD kategori/menu/kuah/meja, unggah & ganti foto menu/kuah. Status ketersediaan dikelola sistem (tanpa toggle manual), status tampil sebagai lencana hijau **Tersedia**.

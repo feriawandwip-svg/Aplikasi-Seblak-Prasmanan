@@ -12,13 +12,31 @@ const TAB_LABEL = { FRZ: 'Frozen Food & Olahan Daging' };
 const tabLabel = (kategori) => TAB_LABEL[kategori.kode] || kategori.nama;
 
 const SPICE_LEVELS = [
-  { label: 'Tidak Pedas', color: '#f9a8d4' },
-  { label: 'Sedikit Pedas', color: '#fca5a5' },
-  { label: 'Sedang', color: '#f87171' },
-  { label: 'Pedas', color: '#ef4444' },
-  { label: 'Sangat Pedas', color: '#b91c1c' },
-  { label: 'Maut', color: '#450a0a' },
+  { label: 'Adem Ayem', short: 'Adem', color: '#f9a8d4' },
+  { label: 'Hangat', short: 'Hangat', color: '#fca5a5' },
+  { label: 'Hangat Manja', short: 'Manja', color: '#fb923c' },
+  { label: 'Pedas Galak', short: 'Galak', color: '#f97316' },
+  { label: 'Bencana', short: 'Bencana', color: '#dc2626' },
+  { label: 'Pedas Kiamat', short: 'Kiamat', color: '#450a0a' },
 ];
+
+// Nilai `id` hanya dipakai untuk state tampilan & localStorage. Payload ke
+// backend tetap memakai `level` numerik dan `kuah_id` yang sudah ada.
+const JENIS_SEBLAK = [
+  { id: 'nyemek', nama: 'Nyemek', desc: 'Kuah mengental, bumbu meresap', icon: 'bi-fire' },
+  { id: 'kuah', nama: 'Kuah', desc: 'Kuah melimpah, gurih hangat', icon: 'bi-cup-hot' },
+];
+
+const RASA = [
+  { id: 'manis', nama: 'Manis', icon: 'bi-heart' },
+  { id: 'asin', nama: 'Asin', icon: 'bi-droplet' },
+  { id: 'gurih', nama: 'Gurih', icon: 'bi-stars' },
+  { id: 'pedas-manis', nama: 'Pedas Manis', icon: 'bi-fire' },
+  { id: 'gurih-manis', nama: 'Gurih Manis', icon: 'bi-emoji-smile' },
+  { id: 'asin-manis', nama: 'Asin Manis', icon: 'bi-sun' },
+];
+
+const KUAH_ICONS = ['bi-cup-hot', 'bi-thermometer-sun', 'bi-bowl-hot', 'bi-fire'];
 
 function SpiceScale({ level, onChange }) {
   return (
@@ -31,10 +49,12 @@ function SpiceScale({ level, onChange }) {
           onClick={() => onChange(l)}
           aria-pressed={level === l}
           aria-label={`Level ${l} — ${s.label}`}
-          title={s.label}
+          title={`Level ${l} — ${s.label}`}
+          data-level={l}
         >
           <span className="spice-dot" style={{ '--spice-color': s.color }} />
           <span className="spice-step-label">L{l}</span>
+          <span className="spice-step-name">{s.short}</span>
         </button>
       ))}
     </div>
@@ -154,9 +174,11 @@ function MenuPhoto({ item }) {
   );
 }
 
-export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, levelMap, levelNamaMap, editData, editInvalid }) {
+export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, levelMap, editData, editInvalid }) {
   const [kuahId, setKuahId] = useState(null);
   const [level, setLevel] = useState(0);
+  const [jenis, setJenis] = useState('kuah');
+  const [rasa, setRasa] = useState('gurih');
   const [items, setItems] = useState({});
   const [editKode, setEditKode] = useState(null);
   const [editCatatan, setEditCatatan] = useState('');
@@ -168,6 +190,11 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
   useEffect(() => {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(CART_KEY) || 'null'); } catch {}
+
+    if (saved) {
+      setJenis(saved.jenis || 'kuah');
+      setRasa(saved.rasa || 'gurih');
+    }
 
     if (editData) {
       setEditKode(editData.kode);
@@ -214,6 +241,9 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const kuah = kuahList.find(k => k.id === kuahId);
+  const levelInfo = SPICE_LEVELS[level] || SPICE_LEVELS[0];
+  const jenisInfo = JENIS_SEBLAK.find(j => j.id === jenis) || JENIS_SEBLAK[0];
+  const rasaInfo = RASA.find(r => r.id === rasa) || RASA[0];
   const totals = useMemo(() => {
     let sub = 0, count = 0;
     Object.values(items).forEach(it => { sub += it.harga * it.qty; count += it.qty; });
@@ -226,9 +256,9 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
     if (!hydrated) return;
     localStorage.setItem(CART_KEY, JSON.stringify({
       items, kuahId, kuahNama: kuah?.nama || '', kuahHarga: kuah ? +kuah.harga : 0,
-      level, editKode, editCatatan,
+      level, jenis, rasa, editKode, editCatatan,
     }));
-  }, [hydrated, items, kuahId, kuah, level, editKode, editCatatan]);
+  }, [hydrated, items, kuahId, kuah, level, jenis, rasa, editKode, editCatatan]);
 
   // Tutup editor item otomatis bila item dihapus dari keranjang.
   useEffect(() => {
@@ -310,58 +340,176 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
   return (
     <AppLayout>
       <Head title={editData ? 'Ubah Pesanan' : 'Pilih Menu'} />
-      <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div>
-          <h2 className="fw-bold mb-0">{editData ? 'Ubah Pesanan' : 'Pilih Bahan Seblak'}</h2>
-          <div className="text-secondary">{nama} · {tipe === 'takeaway' ? 'Bawa Pulang' : `Meja ${meja}`}{editData ? ` · ${editData.kode}` : ''}</div>
+      <div className="menu-head d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+        <div className="menu-head-main">
+          <span className="menu-eyebrow"><i className="bi bi-stars"></i> Racik seblak favoritmu</span>
+          <h2 className="fw-bold mb-1">{editData ? 'Ubah Pesanan' : 'Pilih Bahan Seblak'}</h2>
+          <div className="menu-customer-line d-flex flex-wrap align-items-center gap-2">
+            <span className="menu-customer-chip">
+              <span className="menu-avatar">{(nama || '?').charAt(0).toUpperCase()}</span>
+              <span className="text-truncate">{nama}</span>
+            </span>
+            <span className="menu-mode-chip">
+              <i className={`bi ${tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'}`}></i>
+              {tipe === 'takeaway' ? 'Bawa Pulang' : `Meja ${meja}`}
+            </span>
+            {editData && (
+              <span className="menu-mode-chip is-edit">
+                <i className="bi bi-pencil-square"></i>{editData.kode}
+              </span>
+            )}
+          </div>
         </div>
-        <Link href={editData ? `/sukses/${editData.kode}` : '/'} className="btn btn-outline-secondary btn-sm">{editData ? 'Batal' : 'Ubah Data'}</Link>
+        <Link href={editData ? `/sukses/${editData.kode}` : '/'} className="btn btn-outline-brand btn-sm menu-edit-btn">
+          <i className={`bi ${editData ? 'bi-x-lg' : 'bi-pencil-square'} me-1`}></i>
+          {editData ? 'Batal' : 'Ubah Data'}
+        </Link>
       </div>
 
       {editInvalid && <div className="alert alert-warning">Pesanan tidak dapat diubah (mungkin sudah diproses kasir).</div>}
       {editData && <div className="alert alert-info">Mengubah pesanan <strong>{editData.kode}</strong>. Simpan perubahan saat checkout.</div>}
 
-      <div className="card card-soft mb-3"><div className="card-body">
-        <h5 className="fw-semibold mb-3">Jenis Kuah</h5>
-        <div className="row g-2">
-          {kuahList.map(k => (
-            <div className="col-6 col-md-4" key={k.id}>
-              <button type="button" className={`btn w-100 text-start border ${kuahId===k.id?'btn-brand':'btn-light'}`} onClick={() => setKuahId(k.id)}>
-                <div className="fw-semibold">{k.nama}</div>
-                <small className={kuahId===k.id?'text-white-50':'text-secondary'}>{k.harga > 0 ? rp(k.harga) : 'Gratis'}</small>
-              </button>
+      <div className="card card-soft menu-options-card mb-3">
+        <div className="card-body">
+          <div className="menu-options-head">
+            <div>
+              <h5 className="fw-bold mb-0">Jenis Kuah</h5>
+              <div className="small text-secondary">Pilih kuah, tekstur, dan rasa racikanmu.</div>
             </div>
-          ))}
+            <span className="menu-live-summary" aria-live="polite">
+              <i className="bi bi-sliders2"></i>
+              <span>{jenisInfo.nama}</span>
+              <span className="menu-live-dot" />
+              <span>{rasaInfo.nama}</span>
+              <span className="menu-live-dot" />
+              <span>L{level}</span>
+            </span>
+          </div>
+
+          <div className="row g-2 mt-1">
+            {kuahList.map((k, idx) => (
+              <div className="col-6 col-md-3" key={k.id}>
+                <button
+                  type="button"
+                  className={`menu-sauce-card${kuahId === k.id ? ' is-selected' : ''}`}
+                  onClick={() => setKuahId(k.id)}
+                  aria-pressed={kuahId === k.id}
+                  data-kuah-id={k.id}
+                >
+                  <span className="menu-sauce-icon"><i className={`bi ${KUAH_ICONS[idx % KUAH_ICONS.length]}`}></i></span>
+                  <span className="menu-sauce-body">
+                    <span className="menu-sauce-name">{k.nama}</span>
+                    <span className="menu-sauce-price">{k.harga > 0 ? rp(k.harga) : 'Gratis'}</span>
+                  </span>
+                  <span className="menu-sauce-check"><i className="bi bi-check-lg"></i></span>
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <hr className="menu-sep" />
+
+          <div className="menu-option-block">
+            <div className="menu-option-head">
+              <div className="menu-option-title"><i className="bi bi-bowl-hot"></i> Jenis Seblak</div>
+              <div className="menu-option-hint">Tekstur kuah</div>
+            </div>
+            <div className="row g-2">
+              {JENIS_SEBLAK.map(j => (
+                <div className="col-6" key={j.id}>
+                  <button
+                    type="button"
+                    className={`menu-type-card${jenis === j.id ? ' is-selected' : ''}`}
+                    onClick={() => setJenis(j.id)}
+                    aria-pressed={jenis === j.id}
+                    data-jenis={j.id}
+                  >
+                    <span className="menu-type-icon"><i className={`bi ${j.icon}`}></i></span>
+                    <span className="menu-type-body">
+                      <span className="menu-type-name">{j.nama}</span>
+                      <span className="menu-type-desc">{j.desc}</span>
+                    </span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="menu-option-block mt-3">
+            <div className="menu-option-head">
+              <div className="menu-option-title"><i className="bi bi-stars"></i> Rasa</div>
+              <div className="menu-option-hint">Pilih satu rasa utama</div>
+            </div>
+            <div className="menu-rasa-grid" role="group" aria-label="Pilih rasa seblak">
+              {RASA.map(r => (
+                <button
+                  type="button"
+                  key={r.id}
+                  className={`menu-rasa-chip${rasa === r.id ? ' is-selected' : ''}`}
+                  onClick={() => setRasa(r.id)}
+                  aria-pressed={rasa === r.id}
+                  data-rasa={r.id}
+                >
+                  <i className={`bi ${r.icon}`}></i>{r.nama}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <hr className="menu-sep" />
+
+          <div className="menu-level-block">
+            <div className="menu-level-head">
+              <label className="menu-level-title" htmlFor="menu-level">
+                Tingkat Pedas: Level {level} <span>({levelInfo.label})</span>
+              </label>
+              <span className="spice-pill" data-level={level} style={{ background: levelInfo.color, color: level >= 4 ? '#fff' : '#450a0a' }}>
+                <i className="bi bi-fire"></i>{levelInfo.label}
+              </span>
+            </div>
+            <input
+              id="menu-level"
+              type="range"
+              className="form-range spice-range"
+              min="0"
+              max="5"
+              step="1"
+              value={level}
+              onChange={e => setLevel(+e.target.value)}
+              aria-valuetext={`Level ${level} ${levelInfo.label}`}
+            />
+            <SpiceScale level={level} onChange={setLevel} />
+          </div>
         </div>
-        <hr />
-        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <label className="form-label fw-semibold mb-0">Tingkat Pedas: Level {level} {levelNamaMap?.[level] ? `(${levelNamaMap[level]})` : ''}</label>
-          <span className="spice-pill" style={{ background: SPICE_LEVELS[level].color, color: level >= 4 ? '#fff' : '#450a0a' }}>
-            <i className="bi bi-fire"></i>{SPICE_LEVELS[level].label}
-          </span>
-        </div>
-        <input type="range" className="form-range spice-range" min="0" max="5" step="1" value={level} onChange={e => setLevel(+e.target.value)} />
-        <SpiceScale level={level} onChange={setLevel} />
-      </div></div>
+      </div>
 
       <CategoryNav kategori={kategori} />
       <div id="menu-kategori-mulai" className="menu-cat-anchor" aria-hidden="true" />
 
       {kategori.map(k => (
         <section className="menu-cat-section mb-4" id={`kategori-${k.id}`} data-kategori-id={k.id} key={k.id}>
-          <div className="d-flex align-items-baseline justify-content-between gap-2 mb-2">
-            <h5 className="fw-bold text-brand mb-0">{k.nama}</h5>
-            <span className="small text-secondary">{k.items.length} pilihan</span>
+          <div className="menu-section-head">
+            <div className="d-flex align-items-center gap-2">
+              <span className="menu-section-bar" />
+              <h5 className="fw-bold text-brand mb-0">{k.nama}</h5>
+            </div>
+            <span className="menu-count-chip">{k.items.length} pilihan</span>
           </div>
           <div className="row g-3">
             {k.items.map(m => (
               <div className="col-12 col-sm-6 col-lg-4" key={m.id}>
-                <div className={`card menu-card menu-item-card border-0 h-100 ${m.habis ? 'opacity-75' : ''}`}>
+                <div className={`card menu-card menu-item-card border-0 h-100 ${m.habis ? 'opacity-75' : ''}`} data-menu-id={m.id}>
                   <MenuPhoto item={m} />
                   <div className="card-body p-3">
-                    <div className="fw-semibold text-break">{m.nama}</div>
-                    <div className="text-brand fw-bold mt-1">{rp(m.harga)}</div>
-                    <div className="d-flex justify-content-between align-items-center gap-2 mt-3">
+                    <div className="menu-item-top">
+                      <div className="fw-semibold text-break">{m.nama}</div>
+                      <span className={`menu-stock${m.habis ? ' is-off' : ' is-on'}`}>
+                        <i className={`bi ${m.habis ? 'bi-x-circle' : 'bi-check-circle-fill'}`}></i>
+                        {m.habis ? 'Habis' : 'Tersedia'}
+                      </span>
+                    </div>
+                    <div className="text-brand fw-bold mt-1 menu-price">{rp(m.harga)}</div>
+                    <div className="d-flex justify-content-between align-items-center gap-2 mt-auto pt-3">
                       <small className="text-secondary">per {m.satuan || 'item'}</small>
                       {!m.habis ? (
                         <div className="input-group input-group-sm menu-qty">
@@ -379,11 +527,11 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
         </section>
       ))}
 
-      <div style={{ height: 100 }} />
+      <div className="menu-page-end" />
       <div className="fixed-bottom cart-bottom-bar py-2">
         <div className="container d-flex gap-2 align-items-center">
           <button type="button" className="cart-summary flex-grow-1" onClick={openCart} aria-label="Buka detail keranjang">
-            <div className="small cart-bar-label">Keranjang <strong className="text-white">{totals.count}</strong> item</div>
+            <div className="small cart-bar-label"><i className="bi bi-basket2 me-1"></i>Keranjang <strong className="text-white">{totals.count}</strong> item</div>
             <div className="fw-bold fs-5">{rp(totals.total)}</div>
           </button>
           <button type="button" className="btn btn-outline-light d-inline-flex align-items-center gap-1" onClick={openCart}>
@@ -411,6 +559,30 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
             <div className="cart-drawer-body">
               <div className="cart-option-box mb-3">
                 <h6 className="fw-bold mb-2">Opsi Pesanan</h6>
+                <div className="row g-2 mb-3">
+                  <div className="col-6">
+                    <label className="form-label small fw-semibold mb-1" htmlFor="cart-jenis">Jenis Seblak</label>
+                    <select
+                      id="cart-jenis"
+                      className="form-select form-select-sm"
+                      value={jenis}
+                      onChange={e => setJenis(e.target.value)}
+                    >
+                      {JENIS_SEBLAK.map(j => <option key={j.id} value={j.id}>{j.nama}</option>)}
+                    </select>
+                  </div>
+                  <div className="col-6">
+                    <label className="form-label small fw-semibold mb-1" htmlFor="cart-rasa">Rasa</label>
+                    <select
+                      id="cart-rasa"
+                      className="form-select form-select-sm"
+                      value={rasa}
+                      onChange={e => setRasa(e.target.value)}
+                    >
+                      {RASA.map(r => <option key={r.id} value={r.id}>{r.nama}</option>)}
+                    </select>
+                  </div>
+                </div>
                 <label className="form-label small fw-semibold mb-1" htmlFor="cart-kuah">Jenis Kuah</label>
                 <select
                   id="cart-kuah"
@@ -426,10 +598,10 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
 
                 <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
                   <label className="form-label small fw-semibold mb-0" htmlFor="cart-level">
-                    Tingkat Pedas: Level {level}{levelNamaMap?.[level] ? ` (${levelNamaMap[level]})` : ''}
+                    Tingkat Pedas: Level {level} <span className="text-secondary">({levelInfo.label})</span>
                   </label>
-                  <span className="spice-pill" style={{ background: SPICE_LEVELS[level].color, color: level >= 4 ? '#fff' : '#450a0a' }}>
-                    <i className="bi bi-fire"></i>{SPICE_LEVELS[level].label}
+                  <span className="spice-pill" data-level={level} style={{ background: levelInfo.color, color: level >= 4 ? '#fff' : '#450a0a' }}>
+                    <i className="bi bi-fire"></i>{levelInfo.label}
                   </span>
                 </div>
                 <input id="cart-level" type="range" className="form-range spice-range" min="0" max="5" step="1" value={level} onChange={e => setLevel(+e.target.value)} />

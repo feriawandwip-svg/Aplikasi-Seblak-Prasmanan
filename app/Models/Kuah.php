@@ -10,7 +10,7 @@ class Kuah extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['nama', 'harga', 'aktif'];
+    protected $fillable = ['nama', 'harga', 'foto', 'aktif'];
 
     protected $casts = ['aktif' => 'boolean', 'harga' => 'decimal:2'];
 }

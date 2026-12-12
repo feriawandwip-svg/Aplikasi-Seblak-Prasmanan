@@ -1,10 +1,15 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import AppLayout from '../../Layouts/AppLayout';
+import { fotoMenuSrc } from '../../config/fotoMenu';
 
 const CART_KEY = 'seblak_cart';
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 const clampQty = (value) => Math.min(99, Math.max(1, parseInt(value, 10) || 1));
+
+// Label tab yang lebih ringkas dari nama kategori master.
+const TAB_LABEL = { FRZ: 'Frozen Food & Olahan Daging' };
+const tabLabel = (kategori) => TAB_LABEL[kategori.kode] || kategori.nama;
 
 const SPICE_LEVELS = [
   { label: 'Tidak Pedas', color: '#f9a8d4' },
@@ -32,6 +37,117 @@ function SpiceScale({ level, onChange }) {
           <span className="spice-step-label">L{l}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+function CategoryNav({ kategori }) {
+  const [active, setActive] = useState('all');
+  const [navHeight, setNavHeight] = useState(56);
+  const scrollRef = useRef(null);
+
+  useEffect(() => {
+    const navbar = document.querySelector('.navbar-app');
+
+    if (!navbar) return undefined;
+
+    const update = () => {
+      const height = Math.round(navbar.getBoundingClientRect().height) || 56;
+      setNavHeight(height);
+      document.documentElement.style.setProperty('--menu-cat-top', `${height}px`);
+    };
+
+    update();
+    window.addEventListener('resize', update);
+
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  useEffect(() => {
+    const sections = kategori
+      .map((k) => document.getElementById(`kategori-${k.id}`))
+      .filter(Boolean);
+
+    if (!sections.length || typeof IntersectionObserver === 'undefined') return undefined;
+
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+
+      if (visible) setActive(visible.target.dataset.kategoriId);
+    }, {
+      rootMargin: `-${navHeight + 80}px 0px -55% 0px`,
+      threshold: 0,
+    });
+
+    sections.forEach((section) => observer.observe(section));
+
+    return () => observer.disconnect();
+  }, [kategori, navHeight]);
+
+  useEffect(() => {
+    const pill = scrollRef.current?.querySelector('.menu-cat-pill.active');
+    pill?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }, [active]);
+
+  const go = (id) => {
+    setActive(String(id));
+    const target = id === 'all'
+      ? document.getElementById('menu-kategori-mulai')
+      : document.getElementById(`kategori-${id}`);
+
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  return (
+    <nav className="menu-cat-nav" id="menu-kategori-nav" aria-label="Navigasi kategori menu">
+      <div className="menu-cat-scroll" ref={scrollRef}>
+        <button
+          type="button"
+          className={`menu-cat-pill${active === 'all' ? ' active' : ''}`}
+          onClick={() => go('all')}
+        >
+          Semua
+        </button>
+        {kategori.map((k) => (
+          <button
+            type="button"
+            key={k.id}
+            className={`menu-cat-pill${active === String(k.id) ? ' active' : ''}`}
+            onClick={() => go(k.id)}
+          >
+            {tabLabel(k)}
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+function MenuPhoto({ item }) {
+  const src = fotoMenuSrc(item);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => { setFailed(false); }, [src]);
+
+  return (
+    <div className="menu-photo">
+      {src && !failed ? (
+        <img
+          src={src}
+          alt={item.nama}
+          className="menu-photo-img"
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <div className="menu-photo-placeholder" role="img" aria-label={`Foto ${item.nama} belum tersedia`}>
+          <i className="bi bi-image"></i>
+          <span>Foto menu</span>
+        </div>
+      )}
+      {item.habis && <span className="badge menu-photo-habis">Habis</span>}
     </div>
   );
 }
@@ -65,6 +181,7 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
             id: +id,
             nama: m.nama,
             harga: +m.harga,
+            satuan: m.satuan || 'item',
             qty: clampQty(qty),
             catatan: editData.itemCatatan?.[id] || '',
           };
@@ -83,6 +200,7 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
           id: +id,
           nama: it.nama || m?.nama || '',
           harga: Number(it.harga ?? m?.harga ?? 0),
+          satuan: it.satuan || m?.satuan || 'item',
           qty: clampQty(it.qty),
           catatan: it.catatan || '',
         };
@@ -136,6 +254,7 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
         id: m.id,
         nama: m.nama,
         harga: +m.harga,
+        satuan: m.satuan || 'item',
         qty: Math.min(99, (prev[m.id]?.qty || 0) + 1),
         catatan: prev[m.id]?.catatan || '',
       },
@@ -223,31 +342,39 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
         <SpiceScale level={level} onChange={setLevel} />
       </div></div>
 
+      <CategoryNav kategori={kategori} />
+      <div id="menu-kategori-mulai" className="menu-cat-anchor" aria-hidden="true" />
+
       {kategori.map(k => (
-        <div className="mb-4" key={k.id}>
-          <h5 className="fw-bold text-brand mb-2">{k.nama}</h5>
-          <div className="row g-2">
+        <section className="menu-cat-section mb-4" id={`kategori-${k.id}`} data-kategori-id={k.id} key={k.id}>
+          <div className="d-flex align-items-baseline justify-content-between gap-2 mb-2">
+            <h5 className="fw-bold text-brand mb-0">{k.nama}</h5>
+            <span className="small text-secondary">{k.items.length} pilihan</span>
+          </div>
+          <div className="row g-3">
             {k.items.map(m => (
-              <div className="col-12 col-md-6" key={m.id}>
-                <div className={`card menu-card border-0 h-100 ${m.habis ? 'opacity-75' : ''}`}>
-                  <div className="card-body d-flex justify-content-between align-items-center gap-2 py-2">
-                    <div>
-                      <div className="fw-semibold">{m.nama} {m.habis && <span className="badge text-bg-danger ms-1">Habis</span>}</div>
-                      <div className="text-secondary small">{rp(m.harga)}</div>
+              <div className="col-12 col-sm-6 col-lg-4" key={m.id}>
+                <div className={`card menu-card menu-item-card border-0 h-100 ${m.habis ? 'opacity-75' : ''}`}>
+                  <MenuPhoto item={m} />
+                  <div className="card-body p-3">
+                    <div className="fw-semibold text-break">{m.nama}</div>
+                    <div className="text-brand fw-bold mt-1">{rp(m.harga)}</div>
+                    <div className="d-flex justify-content-between align-items-center gap-2 mt-3">
+                      <small className="text-secondary">per {m.satuan || 'item'}</small>
+                      {!m.habis ? (
+                        <div className="input-group input-group-sm menu-qty">
+                          <button className="btn btn-outline-danger" type="button" onClick={() => sub(m.id)} aria-label={`Kurangi ${m.nama}`}>−</button>
+                          <span className="input-group-text bg-white justify-content-center" style={{ minWidth: 40 }}>{items[m.id]?.qty || 0}</span>
+                          <button className="btn btn-brand" type="button" onClick={() => add(m)} aria-label={`Tambah ${m.nama}`}>+</button>
+                        </div>
+                      ) : <span className="small text-danger fw-semibold">Tidak tersedia</span>}
                     </div>
-                    {!m.habis ? (
-                      <div className="input-group input-group-sm" style={{ width: 120 }}>
-                        <button className="btn btn-outline-danger" type="button" onClick={() => sub(m.id)} aria-label={`Kurangi ${m.nama}`}>−</button>
-                        <span className="input-group-text bg-white justify-content-center" style={{ minWidth: 40 }}>{items[m.id]?.qty || 0}</span>
-                        <button className="btn btn-brand" type="button" onClick={() => add(m)} aria-label={`Tambah ${m.nama}`}>+</button>
-                      </div>
-                    ) : <span className="small text-danger fw-semibold">Tidak tersedia</span>}
                   </div>
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       ))}
 
       <div style={{ height: 100 }} />
@@ -334,7 +461,7 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
                   <div className="d-flex justify-content-between gap-2">
                     <div className="cart-item-info">
                       <div className="fw-semibold text-break">{it.nama}</div>
-                      <div className="small text-secondary">{rp(it.harga)} / item</div>
+                      <div className="small text-secondary">{rp(it.harga)} / {it.satuan || 'item'}</div>
                       {it.catatan && (
                         <div className="small text-brand mt-1"><i className="bi bi-chat-left-text me-1"></i>{it.catatan}</div>
                       )}

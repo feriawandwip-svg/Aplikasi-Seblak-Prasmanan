@@ -16,17 +16,18 @@ class StokController extends Controller
         $staf = $request->attributes->get('staf');
         $kategori = Kategori::orderBy('urutan')->orderBy('id')->get();
         $data = $kategori->map(fn ($k) => [
-            'id' => $k->id, 'nama' => $k->nama, 'urutan' => $k->urutan,
+            'id' => $k->id, 'kode' => $k->kode, 'nama' => $k->nama, 'urutan' => $k->urutan,
             'items' => MenuItem::where('id_kategori', $k->id)->orderByDesc('aktif')->orderBy('id')
-                ->get(['id', 'id_kategori', 'nama', 'harga_satuan', 'aktif'])->map(fn ($m) => [
-                    'id' => $m->id, 'id_kategori' => $m->id_kategori, 'nama' => $m->nama, 'harga' => (float) $m->harga_satuan, 'aktif' => (bool) $m->aktif,
+                ->get(['id', 'id_kategori', 'nama', 'harga_satuan', 'satuan', 'foto', 'aktif'])->map(fn ($m) => [
+                    'id' => $m->id, 'id_kategori' => $m->id_kategori, 'nama' => $m->nama, 'harga' => (float) $m->harga_satuan,
+                    'satuan' => $m->satuan ?: 'porsi', 'foto' => $m->foto, 'aktif' => (bool) $m->aktif,
                 ])->values(),
         ])->values();
 
         return Inertia::render('Staff/Stok', [
             'staf' => $staf,
             'kategori' => $data,
-            'kuah' => Kuah::orderBy('id')->get(['id', 'nama', 'harga', 'aktif'])->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'harga' => (float) $k->harga, 'aktif' => (bool) $k->aktif])->values(),
+            'kuah' => Kuah::orderBy('id')->get(['id', 'nama', 'harga', 'foto', 'aktif'])->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'harga' => (float) $k->harga, 'foto' => $k->foto, 'aktif' => (bool) $k->aktif])->values(),
             'meja' => Meja::orderBy('nomor_meja')->get(['id', 'nomor_meja', 'aktif'])->map(fn ($m) => ['id' => $m->id, 'nomor_meja' => $m->nomor_meja, 'aktif' => (bool) $m->aktif])->values(),
         ]);
     }
@@ -42,8 +43,16 @@ class StokController extends Controller
     public function storeKategori(Request $request)
     {
         $this->guard($request);
-        $data = $request->validate(['nama' => 'required|string|max:50', 'urutan' => 'nullable|integer|min:0']);
-        Kategori::create(['nama' => $data['nama'], 'urutan' => $data['urutan'] ?? 0]);
+        $data = $request->validate([
+            'kode' => 'nullable|string|max:10',
+            'nama' => 'required|string|max:50',
+            'urutan' => 'nullable|integer|min:0',
+        ]);
+        Kategori::create([
+            'kode' => $data['kode'] ?? null,
+            'nama' => $data['nama'],
+            'urutan' => $data['urutan'] ?? 0,
+        ]);
 
         return back()->with('ok', 'Kategori ditambahkan.');
     }
@@ -51,8 +60,17 @@ class StokController extends Controller
     public function updateKategori(Request $request, $id)
     {
         $this->guard($request);
-        $data = $request->validate(['nama' => 'required|string|max:50', 'urutan' => 'nullable|integer|min:0']);
-        Kategori::findOrFail($id)->update(['nama' => $data['nama'], 'urutan' => $data['urutan'] ?? 0]);
+        $data = $request->validate([
+            'kode' => 'nullable|string|max:10',
+            'nama' => 'required|string|max:50',
+            'urutan' => 'nullable|integer|min:0',
+        ]);
+        $kategori = Kategori::findOrFail($id);
+        $kategori->update([
+            'kode' => $data['kode'] ?? $kategori->kode,
+            'nama' => $data['nama'],
+            'urutan' => $data['urutan'] ?? 0,
+        ]);
 
         return back()->with('ok', 'Kategori diperbarui.');
     }
@@ -76,9 +94,17 @@ class StokController extends Controller
             'id_kategori' => 'required|exists:kategori,id',
             'nama' => 'required|string|max:100',
             'harga_satuan' => 'required|numeric|min:0',
-            'aktif' => 'nullable|boolean',
+            'satuan' => 'nullable|string|max:30',
+            'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
-        MenuItem::create(['id_kategori' => $data['id_kategori'], 'nama' => $data['nama'], 'harga_satuan' => $data['harga_satuan'], 'aktif' => $request->boolean('aktif', true)]);
+        MenuItem::create([
+            'id_kategori' => $data['id_kategori'],
+            'nama' => $data['nama'],
+            'harga_satuan' => $data['harga_satuan'],
+            'satuan' => $data['satuan'] ?? 'porsi',
+            'foto' => $this->simpanFoto($request, 'menu'),
+            'aktif' => true,
+        ]);
 
         return back()->with('ok', 'Menu ditambahkan.');
     }
@@ -90,9 +116,17 @@ class StokController extends Controller
             'id_kategori' => 'required|exists:kategori,id',
             'nama' => 'required|string|max:100',
             'harga_satuan' => 'required|numeric|min:0',
-            'aktif' => 'nullable|boolean',
+            'satuan' => 'nullable|string|max:30',
+            'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
-        MenuItem::findOrFail($id)->update(['id_kategori' => $data['id_kategori'], 'nama' => $data['nama'], 'harga_satuan' => $data['harga_satuan'], 'aktif' => $request->boolean('aktif')]);
+        $menu = MenuItem::findOrFail($id);
+        $menu->update([
+            'id_kategori' => $data['id_kategori'],
+            'nama' => $data['nama'],
+            'harga_satuan' => $data['harga_satuan'],
+            'satuan' => $data['satuan'] ?? ($menu->satuan ?: 'porsi'),
+            'foto' => $this->simpanFoto($request, 'menu', $menu->foto),
+        ]);
 
         return back()->with('ok', 'Menu diperbarui.');
     }
@@ -100,25 +134,27 @@ class StokController extends Controller
     public function destroyMenu(Request $request, $id)
     {
         $this->guard($request);
-        MenuItem::findOrFail($id)->delete();
+        $menu = MenuItem::findOrFail($id);
+        $this->hapusFoto($menu->foto);
+        $menu->delete();
 
         return back()->with('ok', 'Menu dihapus.');
-    }
-
-    public function toggleMenu(Request $request, $id)
-    {
-        $this->guard($request);
-        $m = MenuItem::findOrFail($id);
-        $m->update(['aktif' => ! $m->aktif]);
-
-        return back()->with('ok', 'Status menu diperbarui.');
     }
 
     public function storeKuah(Request $request)
     {
         $this->guard($request);
-        $data = $request->validate(['nama' => 'required|string|max:50', 'harga' => 'required|numeric|min:0', 'aktif' => 'nullable|boolean']);
-        Kuah::create(['nama' => $data['nama'], 'harga' => $data['harga'], 'aktif' => $request->boolean('aktif', true)]);
+        $data = $request->validate([
+            'nama' => 'required|string|max:50',
+            'harga' => 'required|numeric|min:0',
+            'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+        ]);
+        Kuah::create([
+            'nama' => $data['nama'],
+            'harga' => $data['harga'],
+            'foto' => $this->simpanFoto($request, 'kuah'),
+            'aktif' => true,
+        ]);
 
         return back()->with('ok', 'Kuah ditambahkan.');
     }
@@ -126,8 +162,17 @@ class StokController extends Controller
     public function updateKuah(Request $request, $id)
     {
         $this->guard($request);
-        $data = $request->validate(['nama' => 'required|string|max:50', 'harga' => 'required|numeric|min:0', 'aktif' => 'nullable|boolean']);
-        Kuah::findOrFail($id)->update(['nama' => $data['nama'], 'harga' => $data['harga'], 'aktif' => $request->boolean('aktif')]);
+        $data = $request->validate([
+            'nama' => 'required|string|max:50',
+            'harga' => 'required|numeric|min:0',
+            'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+        ]);
+        $kuah = Kuah::findOrFail($id);
+        $kuah->update([
+            'nama' => $data['nama'],
+            'harga' => $data['harga'],
+            'foto' => $this->simpanFoto($request, 'kuah', $kuah->foto),
+        ]);
 
         return back()->with('ok', 'Kuah diperbarui.');
     }
@@ -135,18 +180,11 @@ class StokController extends Controller
     public function destroyKuah(Request $request, $id)
     {
         $this->guard($request);
-        Kuah::findOrFail($id)->delete();
+        $kuah = Kuah::findOrFail($id);
+        $this->hapusFoto($kuah->foto);
+        $kuah->delete();
 
         return back()->with('ok', 'Kuah dihapus.');
-    }
-
-    public function toggleKuah(Request $request, $id)
-    {
-        $this->guard($request);
-        $k = Kuah::findOrFail($id);
-        $k->update(['aktif' => ! $k->aktif]);
-
-        return back()->with('ok', 'Status kuah diperbarui.');
     }
 
     public function storeMeja(Request $request)
@@ -183,5 +221,41 @@ class StokController extends Controller
         $m->update(['aktif' => ! $m->aktif]);
 
         return back()->with('ok', 'Status meja diperbarui.');
+    }
+
+    /**
+     * Simpan foto unggulan ke public/uploads/{folder} dan kembalikan path publiknya.
+     */
+    private function simpanFoto(Request $request, string $folder, ?string $lama = null): ?string
+    {
+        if (! $request->hasFile('foto')) {
+            return $lama;
+        }
+
+        $file = $request->file('foto');
+        $dir = public_path('uploads/'.$folder);
+        if (! is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $nama = uniqid($folder.'-', true).'.'.$ext;
+        $file->move($dir, $nama);
+
+        $this->hapusFoto($lama);
+
+        return '/uploads/'.$folder.'/'.$nama;
+    }
+
+    private function hapusFoto(?string $path): void
+    {
+        if (! $path || ! str_starts_with($path, '/uploads/')) {
+            return;
+        }
+
+        $file = public_path(ltrim($path, '/'));
+        if (is_file($file)) {
+            @unlink($file);
+        }
     }
 }

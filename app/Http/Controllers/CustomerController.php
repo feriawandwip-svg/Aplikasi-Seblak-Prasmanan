@@ -74,7 +74,8 @@ class CustomerController extends Controller
     public function menu(Request $request)
     {
         $this->ensureCustomer();
-        $kategori = Kategori::with(['menuItems' => fn ($query) => $query->orderByDesc('aktif')->orderBy('id')])
+        $kategori = Kategori::with(['menuItems' => fn ($query) => $query->where('aktif', 1)->orderBy('id')])
+            ->whereHas('menuItems', fn ($query) => $query->where('aktif', 1))
             ->orderBy('urutan')->orderBy('id')->get();
         $kuah = Kuah::where('aktif', 1)->orderBy('id')->get(['id', 'nama', 'harga']);
         $levels = LevelPedas::orderBy('level')->get(['level', 'nama_level', 'surcharge']);
@@ -85,13 +86,14 @@ class CustomerController extends Controller
             $items = $k->menuItems;
             $menuByKategori[] = [
                 'id' => $k->id,
+                'kode' => $k->kode,
                 'nama' => $k->nama,
                 'items' => $items->map(fn ($m) => [
-                    'id' => $m->id, 'nama' => $m->nama, 'harga' => (float) $m->harga_satuan, 'habis' => ! $m->aktif,
+                    'id' => $m->id, 'nama' => $m->nama, 'harga' => (float) $m->harga_satuan, 'satuan' => $m->satuan ?: 'porsi', 'foto' => $m->foto, 'habis' => ! $m->aktif,
                 ])->values(),
             ];
             foreach ($items as $m) {
-                $menuFlat[$m->id] = ['id' => $m->id, 'nama' => $m->nama, 'harga' => (float) $m->harga_satuan, 'habis' => ! $m->aktif];
+                $menuFlat[$m->id] = ['id' => $m->id, 'nama' => $m->nama, 'harga' => (float) $m->harga_satuan, 'satuan' => $m->satuan ?: 'porsi', 'foto' => $m->foto, 'habis' => ! $m->aktif];
             }
         }
 

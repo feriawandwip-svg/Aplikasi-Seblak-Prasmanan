@@ -10,7 +10,7 @@ class MenuItem extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['id_kategori', 'nama', 'harga_satuan', 'aktif'];
+    protected $fillable = ['id_kategori', 'nama', 'harga_satuan', 'satuan', 'foto', 'aktif'];
 
     protected $casts = ['aktif' => 'boolean', 'harga_satuan' => 'decimal:2'];
 

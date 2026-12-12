@@ -13,7 +13,7 @@ export default function AppLayout({ children, title }) {
           {title && <span className="text-secondary small ms-auto">{title}</span>}
         </div>
       </nav>
-      <main className="py-4">
+      <main className="app-main py-4">
         <div className="container">
           {flash?.ok && <div className="alert alert-success">{flash.ok}</div>}
           {flash?.error && <div className="alert alert-danger">{flash.error}</div>}

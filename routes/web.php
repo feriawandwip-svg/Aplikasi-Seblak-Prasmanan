@@ -38,12 +38,10 @@ Route::middleware('staff.auth')->group(function () {
         Route::post('/stok/menu', [StokController::class, 'storeMenu'])->name('stok.menu.store');
         Route::put('/stok/menu/{id}', [StokController::class, 'updateMenu'])->name('stok.menu.update');
         Route::delete('/stok/menu/{id}', [StokController::class, 'destroyMenu'])->name('stok.menu.destroy');
-        Route::post('/stok/menu/{id}/toggle', [StokController::class, 'toggleMenu'])->name('stok.menu.toggle');
 
         Route::post('/stok/kuah', [StokController::class, 'storeKuah'])->name('stok.kuah.store');
         Route::put('/stok/kuah/{id}', [StokController::class, 'updateKuah'])->name('stok.kuah.update');
         Route::delete('/stok/kuah/{id}', [StokController::class, 'destroyKuah'])->name('stok.kuah.destroy');
-        Route::post('/stok/kuah/{id}/toggle', [StokController::class, 'toggleKuah'])->name('stok.kuah.toggle');
 
         Route::post('/stok/meja', [StokController::class, 'storeMeja'])->name('stok.meja.store');
         Route::put('/stok/meja/{id}', [StokController::class, 'updateMeja'])->name('stok.meja.update');

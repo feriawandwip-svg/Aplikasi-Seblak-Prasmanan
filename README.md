@@ -6,12 +6,16 @@ Seluruh antarmuka, pesan validasi, pesan kesalahan, dan halaman error menggunaka
 
 Tema antarmuka menggunakan palet **merah pedas**: merah cabai `#DC2626`, marun `#991B1B`, oranye cabai rawit `#F97316`, dan latar krem `#FFF5F5`. Variabel warna dipusatkan di `resources/css/app.css` agar konsisten di halaman pelanggan, kasir, dapur, stok, dan QR.
 
+Foto menu dan kuah kini tersimpan di kolom `foto` (tabel `menu_item` dan `kuah`) dan dapat diunggah langsung lewat halaman **Stok / Menu**. Seeder mengisi foto contoh dari `public/images/menu/` dan `public/images/kuah/`, dengan kredit lengkap di [`public/images/CREDITS.md`](public/images/CREDITS.md). `resources/js/config/fotoMenu.js` tetap tersedia sebagai cadangan untuk memetakan foto per slug nama, dan `foto` dari server selalu diutamakan. Jika sebuah item belum punya foto, kartu menampilkan placeholder netral tanpa gambar rusak.
+
+Halaman **/menu** pelanggan memakai 6 kategori standar (`KRP`, `ACI`, `FRZ`, `PRT`, `SYR`, `MNM`) dengan 36 item, satuan jual per item (porsi, biji, butir, gelas, dan sebagainya), serta navigasi kategori sticky yang dapat digeser horizontal di ponsel. Klik tab kategori akan menggulir halus ke section terkait. Seeder `SeblakSeeder` bersifat idempotent: aman dijalankan ulang untuk memperbarui master kategori/menu tanpa menghapus riwayat pesanan.
+
 ## Fitur
 
-- **Pelanggan**: pilih makan di tempat/bawa pulang, scan/isi meja, pilih kuah & level pedas, tambah item menu, kelola keranjang lewat drawer (ubah qty, hapus, catatan per item, opsi kuah/level/catatan), konfirmasi pesanan tunai, lihat kode pesanan, ubah pesanan selama masih `pending/baru`.
+- **Pelanggan**: pilih makan di tempat/bawa pulang, scan/isi meja, pilih kuah & level pedas, jelajahi 6 kategori lewat tab sticky (smooth scroll + geser horizontal di ponsel), tambah item menu, kelola keranjang lewat drawer (ubah qty, hapus, catatan per item, opsi kuah/level/catatan), konfirmasi pesanan tunai, lihat kode pesanan, ubah pesanan selama masih `pending/baru`.
 - **Kasir**: dasbor KPI, konfirmasi lunas & setujui ke dapur, batalkan pesanan, cetak struk.
 - **Dapur**: antrean pesanan `disetujui_kasir`, tandai selesai/disajikan.
-- **Stok/Admin**: CRUD kategori/menu/kuah/meja, toggle ketersediaan.
+- **Stok/Admin**: CRUD kategori/menu/kuah/meja, unggah & ganti foto menu/kuah. Status ketersediaan dikelola sistem (tanpa toggle manual), status tampil sebagai lencana hijau **Tersedia**.
 - **QR Meja**: generate/cetak QR menuju URL pemesanan meja.
 - **Staf**: masuk dengan peran `kasir`, `dapur`, `admin`, `pemilik`, ganti kata sandi. `pemilik` mode baca saja.
 

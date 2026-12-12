@@ -1,31 +1,87 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+
+const NAV_ITEMS = [
+  { href: '/kasir', label: 'Dasbor Kasir', icon: 'bi-house-door', roles: ['kasir', 'admin', 'pemilik'] },
+  { href: '/dapur', label: 'Dapur', icon: 'bi-fire', roles: ['dapur', 'admin', 'pemilik'] },
+  { href: '/stok', label: 'Stok / Menu', icon: 'bi-basket', roles: ['kasir', 'admin', 'pemilik'] },
+  { href: '/qr', label: 'QR / Meja', icon: 'bi-qr-code', roles: ['kasir', 'admin', 'pemilik'] },
+  { href: '/password', label: 'Kata Sandi', icon: 'bi-lock', roles: ['kasir', 'dapur', 'admin', 'pemilik'] },
+];
 
 export default function StaffLayout({ children, title }) {
-  const { auth, flash, errors } = usePage().props;
+  const page = usePage();
+  const { auth, flash, errors } = page.props;
   const staf = auth?.staff;
-  const logout = (e) => { e.preventDefault(); if (confirm('Yakin keluar?')) router.post('/logout'); };
+  const path = (page.url || '/').split('?')[0];
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [path]);
+
+  const logout = (e) => {
+    e.preventDefault();
+    if (confirm('Yakin keluar?')) router.post('/logout');
+  };
+
   return (
-    <div>
-      <nav className="navbar navbar-expand-lg navbar-dark navbar-spicy">
-        <div className="container">
-          <Link className="navbar-brand fw-bold d-inline-flex align-items-center gap-2" href="/kasir">
-            <span className="brand-mark brand-mark-light"><i className="bi bi-fire"></i></span>
-            <span>Seblak Prasmanan</span>
-          </Link>
-          <div className="d-flex gap-2 align-items-center ms-auto">
-            {staf && ['kasir','admin','pemilik'].includes(staf.role) && <Link href="/kasir" className="btn btn-sm btn-outline-light">Kasir</Link>}
-            {staf && ['dapur','admin','pemilik'].includes(staf.role) && <Link href="/dapur" className="btn btn-sm btn-outline-light">Dapur</Link>}
-            {staf && ['kasir','admin','pemilik'].includes(staf.role) && <Link href="/stok" className="btn btn-sm btn-outline-light">Stok</Link>}
-            {staf && ['kasir','admin','pemilik'].includes(staf.role) && <Link href="/qr?meja=1" className="btn btn-sm btn-outline-light">QR</Link>}
-            {staf && <Link href="/password" className="btn btn-sm btn-outline-light">Kata Sandi</Link>}
-            {staf && <span className="text-white small d-none d-md-inline">{staf.nama} ({staf.role})</span>}
-            <form onSubmit={logout} className="m-0"><button className="btn btn-sm btn-light">Keluar</button></form>
-          </div>
+    <div className="staff-shell">
+      <aside className={`staff-sidebar${menuOpen ? ' is-open' : ''}`}>
+        <Link className="staff-brand" href={staf?.role === 'dapur' ? '/dapur' : '/kasir'}>
+          <span className="staff-brand-mark"><i className="bi bi-fire"></i></span>
+          <span>Seblak <strong>Prasmanan</strong></span>
+        </Link>
+
+        <nav className="staff-nav" aria-label="Navigasi staf">
+          {NAV_ITEMS.filter((item) => staf && item.roles.includes(staf.role)).map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`staff-nav-link${path === item.href ? ' active' : ''}`}
+            >
+              <i className={`bi ${item.icon}`} aria-hidden="true"></i>
+              <span>{item.label}</span>
+            </Link>
+          ))}
+          <button type="button" className="staff-nav-link staff-nav-logout" onClick={logout}>
+            <i className="bi bi-box-arrow-right" aria-hidden="true"></i>
+            <span>Keluar</span>
+          </button>
+        </nav>
+
+        <div className="staff-sidebar-foot">
+          <div className="staff-user-name">{staf?.nama}</div>
+          <div className="staff-user-role">{staf?.role}</div>
         </div>
-      </nav>
-      <main className="py-4">
-        <div className="container">
-          {title && <h2 className="fw-bold mb-3">{title}</h2>}
+      </aside>
+
+      {menuOpen && (
+        <button
+          type="button"
+          className="staff-sidebar-backdrop"
+          aria-label="Tutup menu"
+          onClick={() => setMenuOpen(false)}
+        />
+      )}
+
+      <div className="staff-main">
+        <header className="staff-topbar">
+          <button
+            type="button"
+            className="staff-menu-btn"
+            aria-label="Buka menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <i className="bi bi-list"></i>
+          </button>
+          <span className="staff-topbar-brand">Seblak Prasmanan</span>
+          <span className="staff-topbar-user">{staf?.nama} <span>({staf?.role})</span></span>
+        </header>
+
+        <main className="staff-content">
+          {title && <h1 className="staff-page-title">{title}</h1>}
           {flash?.welcome && <div className="alert alert-success">{flash.welcome}</div>}
           {flash?.ok && <div className="alert alert-success">{flash.ok}</div>}
           {flash?.error && <div className="alert alert-danger">{flash.error}</div>}
@@ -35,8 +91,8 @@ export default function StaffLayout({ children, title }) {
             </div>
           )}
           {children}
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

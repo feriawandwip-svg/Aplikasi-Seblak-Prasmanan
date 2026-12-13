@@ -2900,3 +2900,251 @@ body {
     transition: none;
   }
 }
+
+/* Halaman omzet (kasir, admin, pemilik) */
+.omzet-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.omzet-toolbar .kasir-toolbar-top {
+  align-items: flex-start;
+}
+.omzet-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 34rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.omzet-note i {
+  color: var(--accent-dark);
+}
+.omzet-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.8rem;
+  align-items: end;
+  margin-top: 0.9rem;
+}
+.omzet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.omzet-field label {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.omzet-field input {
+  width: 100%;
+  padding: 0.52rem 0.7rem;
+  border: 1px solid #f0d3cc;
+  border-radius: 0.8rem;
+  background: #fff;
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.omzet-field input:focus {
+  border-color: #fdba74;
+  box-shadow: 0 0 0 0.2rem rgba(249, 115, 22, 0.14);
+  outline: none;
+}
+.omzet-field-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.omzet-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.omzet-link:hover {
+  color: var(--brand-deep);
+}
+.omzet-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  justify-content: flex-end;
+}
+.omzet-kpi-grid {
+  margin: 0;
+}
+.omzet-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: start;
+}
+.omzet-panel-total {
+  flex: 0 0 auto;
+  padding: 0.28rem 0.7rem;
+  border: 1px solid #fed7aa;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: var(--brand-deep);
+  font-size: 0.82rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.omzet-table-wrap {
+  max-height: 26rem;
+  overflow: auto;
+  border: 1px solid #f6ded8;
+  border-radius: 0.85rem;
+  background: #fff;
+  scrollbar-width: thin;
+}
+.omzet-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.omzet-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid #f6ded8;
+  background: #fff7ed;
+  color: var(--brand-dark);
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.omzet-table td {
+  padding: 0.42rem 0.65rem;
+  border-bottom: 1px dashed #f6e3dd;
+  vertical-align: middle;
+}
+.omzet-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.omzet-table tbody tr.is-selected td {
+  background: #fff1f2;
+}
+.omzet-table tbody tr.is-zero td {
+  color: #a98f8f;
+}
+.omzet-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  padding: 0.5rem 0.65rem;
+  border-top: 1px solid #f6ded8;
+  background: #fff7ed;
+  color: var(--brand-deep);
+  font-weight: 800;
+}
+.omzet-table .day {
+  color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.omzet-table .day small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.67rem;
+  font-weight: 600;
+}
+.omzet-table .num {
+  color: var(--brand-deep);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+.omzet-table tbody tr.is-zero .num {
+  color: #a98f8f;
+}
+.omzet-col-aksi {
+  width: 5.2rem;
+  text-align: right !important;
+}
+.omzet-mini-btn {
+  padding: 0.2rem 0.58rem;
+  border: 1px solid #f0d3cc;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--brand-dark);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.omzet-mini-btn:hover:not(:disabled) {
+  border-color: #fdba74;
+  background: #fff7ed;
+}
+.omzet-mini-btn:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: default;
+}
+.omzet-mini-btn:focus-visible,
+.omzet-link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 0.2rem rgba(220, 38, 38, 0.22);
+  border-radius: 999px;
+}
+@media (max-width: 991.98px) {
+  .omzet-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 575.98px) {
+  .omzet-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .omzet-quick {
+    justify-content: flex-start;
+  }
+  .omzet-note {
+    max-width: none;
+  }
+  .omzet-table {
+    font-size: 0.72rem;
+  }
+  .omzet-table thead th {
+    font-size: 0.61rem;
+    letter-spacing: 0;
+  }
+  .omzet-table thead th,
+  .omzet-table td {
+    padding: 0.34rem 0.4rem;
+  }
+  .omzet-col-aksi {
+    width: 3.9rem;
+  }
+  .omzet-mini-btn {
+    padding: 0.18rem 0.42rem;
+    font-size: 0.66rem;
+  }
+  .omzet-table-wrap {
+    max-height: 22rem;
+  }
+  .omzet-kpi-grid .kasir-kpi.is-monthly {
+    grid-column: span 2;
+  }
+}

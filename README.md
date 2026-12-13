@@ -13,7 +13,7 @@ Halaman **/menu** pelanggan memakai 6 kategori standar (`KRP`, `ACI`, `FRZ`, `PR
 ## Fitur
 
 - **Pelanggan**: pilih makan di tempat/bawa pulang, scan/isi meja, racik kuah, jenis seblak (Nyemek/Kuah), rasa, serta level pedas berkarakter (Adem Ayem sampai Pedas Kiamat), jelajahi 6 kategori lewat tab sticky (smooth scroll + geser horizontal di ponsel), tambah item menu, kelola keranjang lewat drawer (ubah qty, hapus, catatan per item, opsi kuah/level/catatan), konfirmasi pesanan tunai, lihat kode pesanan, ubah pesanan selama masih `pending/baru`.
-- **Kasir**: dasbor KPI, konfirmasi lunas & setujui ke dapur, batalkan pesanan, cetak struk.
+- **Kasir**: ringkasan status pesanan & omzet hari ini/bulan ini, rekap omzet 7 hari/6 bulan, filter status/tipe/pencarian (nama, kode, meja), detail racikan (jenis seblak, kuah, rasa, level, topping), auto-refresh 8 detik dengan jeda/manual, konfirmasi lunas & setujui ke dapur, batalkan pesanan, pratinjau & cetak struk.
 - **Dapur**: antrean pesanan `disetujui_kasir`, tandai selesai/disajikan.
 - **Stok/Admin**: CRUD kategori/menu/kuah/meja, unggah & ganti foto menu/kuah. Status ketersediaan dikelola sistem (tanpa toggle manual), status tampil sebagai lencana hijau **Tersedia**.
 - **QR Meja**: generate/cetak QR menuju URL pemesanan meja.
@@ -116,6 +116,7 @@ Jika `.env` diubah saat aplikasi berjalan, jalankan `php artisan config:clear` a
 - Kode pesanan memakai nomor urut harian (`SBL-YYYYMMDD-0001`). Nomor dihitung dari kode terbesar, bukan jumlah baris, sehingga tidak bentrok saat ada pesanan yang dihapus.
 - Login staf dibatasi 6 percobaan per menit per IP, dan session ID diganti setelah login/logout.
 - Konfirmasi lunas (kasir), pembatalan, dan penyelesaian pesanan (dapur) memakai transaksi + row lock agar tidak diproses ganda saat tombol diklik bersamaan.
+- Omzet kasir hanya menghitung pesanan dengan `status_pembayaran = lunas` dan `status_pesanan != batal`, dikelompokkan berdasarkan `dibuat_pada`. Pesanan `pending`, `batal`, atau belum dibayar tidak dihitung. Rekap harian/bulanan diagregasi di PHP agar kompatibel dengan MySQL maupun SQLite (test).
 - Data lama native PHP dipindahkan ke `_legacy_php/` sebagai backup (hanya arsip, tidak dipakai aplikasi).
 
 ## Verifikasi Cepat

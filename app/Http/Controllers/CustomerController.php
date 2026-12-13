@@ -124,6 +124,8 @@ class CustomerController extends Controller
                     'kode' => $pesanan->kode,
                     'kuahId' => (int) $pesanan->id_kuah,
                     'level' => (int) $pesanan->level,
+                    'jenisSeblak' => $pesanan->jenis_seblak,
+                    'rasa' => $pesanan->rasa,
                     'catatan' => (string) ($pesanan->catatan ?? ''),
                     'items' => $items,
                     'itemCatatan' => $itemCatatan,
@@ -167,6 +169,8 @@ class CustomerController extends Controller
             'items.*.catatan' => 'nullable|string|max:100',
             'kuah_id' => 'required|integer|exists:kuah,id',
             'level' => 'required|integer|exists:level_pedas,level',
+            'jenis_seblak' => 'nullable|in:nyemek,kuah',
+            'rasa' => 'nullable|string|max:30',
             'catatan' => 'nullable|string|max:255',
             'edit_kode' => 'nullable|string|max:30',
         ]);
@@ -207,8 +211,8 @@ class CustomerController extends Controller
         $editKode = trim((string) ($payload['edit_kode'] ?? ''));
 
         $result = $editKode !== ''
-            ? $this->updateExistingOrder($editKode, $idPelanggan, $kuah, $payload['level'], $surcharge, $detail, $subtotal, $total, $catatan)
-            : $this->createNewOrder($idPelanggan, $kuah, $payload['level'], $surcharge, $detail, $subtotal, $total, $catatan);
+            ? $this->updateExistingOrder($editKode, $idPelanggan, $kuah, $payload['level'], $payload['jenis_seblak'] ?? null, $payload['rasa'] ?? null, $surcharge, $detail, $subtotal, $total, $catatan)
+            : $this->createNewOrder($idPelanggan, $kuah, $payload['level'], $payload['jenis_seblak'] ?? null, $payload['rasa'] ?? null, $surcharge, $detail, $subtotal, $total, $catatan);
 
         $status = $result['status'];
         unset($result['status']);
@@ -225,13 +229,15 @@ class CustomerController extends Controller
         int $idPelanggan,
         Kuah $kuah,
         int $level,
+        ?string $jenisSeblak,
+        ?string $rasa,
         float $surcharge,
         array $detail,
         float $subtotal,
         float $total,
         ?string $catatan,
     ): array {
-        return DB::transaction(function () use ($editKode, $idPelanggan, $kuah, $level, $surcharge, $detail, $subtotal, $total, $catatan) {
+        return DB::transaction(function () use ($editKode, $idPelanggan, $kuah, $level, $jenisSeblak, $rasa, $surcharge, $detail, $subtotal, $total, $catatan) {
             $pesanan = Pesanan::where('kode', $editKode)
                 ->where('id_pelanggan', $idPelanggan)
                 ->lockForUpdate()
@@ -245,7 +251,8 @@ class CustomerController extends Controller
             }
 
             $pesanan->update([
-                'id_kuah' => $kuah->id, 'level' => $level, 'harga_subtotal' => $subtotal,
+                'id_kuah' => $kuah->id, 'level' => $level, 'jenis_seblak' => $jenisSeblak, 'rasa' => $rasa,
+                'harga_subtotal' => $subtotal,
                 'harga_kuah' => $kuah->harga, 'surcharge_level' => $surcharge, 'tot_harga' => $total,
                 'catatan' => $catatan,
             ]);
@@ -273,6 +280,8 @@ class CustomerController extends Controller
         int $idPelanggan,
         Kuah $kuah,
         int $level,
+        ?string $jenisSeblak,
+        ?string $rasa,
         float $surcharge,
         array $detail,
         float $subtotal,
@@ -283,14 +292,15 @@ class CustomerController extends Controller
 
         while (true) {
             try {
-                return DB::transaction(function () use ($idPelanggan, $kuah, $level, $surcharge, $detail, $subtotal, $total, $catatan) {
+                return DB::transaction(function () use ($idPelanggan, $kuah, $level, $jenisSeblak, $rasa, $surcharge, $detail, $subtotal, $total, $catatan) {
                     $kode = $this->generateKode();
 
                     $pesanan = Pesanan::create([
                         'kode' => $kode, 'id_pelanggan' => $idPelanggan, 'nama_pelanggan' => session('sbl_nama'),
                         'no_meja' => session('sbl_tipe') === 'dine-in' ? session('sbl_meja') : null,
                         'tipe' => session('sbl_tipe'), 'metode_bayar' => 'tunai', 'id_kuah' => $kuah->id,
-                        'level' => $level, 'harga_subtotal' => $subtotal, 'harga_kuah' => $kuah->harga,
+                        'level' => $level, 'jenis_seblak' => $jenisSeblak, 'rasa' => $rasa,
+                        'harga_subtotal' => $subtotal, 'harga_kuah' => $kuah->harga,
                         'surcharge_level' => $surcharge, 'tot_harga' => $total,
                         'status_pembayaran' => 'pending', 'status_pesanan' => 'baru',
                         'catatan' => $catatan, 'dibuat_pada' => now(), 'diperbarui_pada' => now(),

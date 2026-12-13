@@ -201,6 +201,8 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
       setEditCatatan(editData.catatan || '');
       setKuahId(editData.kuahId ?? null);
       setLevel(editData.level ?? 0);
+      setJenis(editData.jenisSeblak || saved?.jenis || 'kuah');
+      setRasa(editData.rasa || saved?.rasa || 'gurih');
 
       const init = {};
       Object.entries(editData.items || {}).forEach(([id, qty]) => {

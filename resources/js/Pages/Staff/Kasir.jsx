@@ -1,13 +1,67 @@
 import { Head, router } from '@inertiajs/react';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import StaffLayout from '../../Layouts/StaffLayout';
 import { labelStatusPembayaran, labelStatusPesanan, labelTipePesanan } from '../../labels';
 
+const AUTO_REFRESH_MS = 8000;
+const REFRESH_KEYS = ['pending', 'lunas', 'batal', 'kpi', 'terlaris', 'rekap_harian', 'rekap_bulanan'];
+
+const LEVEL_LABELS = ['Adem Ayem', 'Hangat', 'Hangat Manja', 'Pedas Galak', 'Bencana', 'Pedas Kiamat', 'Pedas Anomali'];
+const JENIS_LABEL = { nyemek: 'Nyemek', kuah: 'Kuah' };
+const RASA_LABEL = {
+  manis: 'Manis',
+  asin: 'Asin',
+  gurih: 'Gurih',
+  'pedas-manis': 'Pedas Manis',
+  'gurih-manis': 'Gurih Manis',
+  'asin-manis': 'Asin Manis',
+};
+
+const PAY_BADGE = { pending: 'warning', lunas: 'success', batal: 'secondary' };
+const ORDER_BADGE = { baru: 'info', disetujui_kasir: 'primary', disajikan: 'success', batal: 'secondary' };
+
+const STATUS_FILTERS = [
+  { id: 'semua', label: 'Semua', icon: 'bi-grid-1x2' },
+  { id: 'menunggu', label: 'Menunggu', icon: 'bi-hourglass-split' },
+  { id: 'diproses', label: 'Diproses', icon: 'bi-fire' },
+  { id: 'selesai', label: 'Selesai', icon: 'bi-check2-circle' },
+  { id: 'batal', label: 'Batal', icon: 'bi-x-circle' },
+];
+
+const TIPE_FILTERS = [
+  { id: 'semua', label: 'Semua Tipe', icon: 'bi-collection' },
+  { id: 'dine-in', label: 'Makan di Tempat', icon: 'bi-shop' },
+  { id: 'takeaway', label: 'Bawa Pulang', icon: 'bi-bag-check' },
+];
+
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
-const statusBadge = (s) => ({ pending: 'warning', lunas: 'success', batal: 'secondary' }[s] || 'secondary');
+const levelLabel = (level) => LEVEL_LABELS[Number(level)] || `Level ${level}`;
+const jenisLabel = (value) => JENIS_LABEL[value] || 'Belum tercatat';
+const rasaLabel = (value) => RASA_LABEL[value] || 'Belum tercatat';
+
+const fmtDateTime = (value) => {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime())
+    ? '-'
+    : d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+const fmtTime = (value) => value.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const fmtHari = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
+const fmtBulan = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+
+const statusRank = (o) => {
+  if (o.status_pembayaran === 'batal' || o.status_pesanan === 'batal') return 3;
+  if (o.status_pembayaran === 'pending' && o.status_pesanan === 'baru') return 0;
+  if (o.status_pesanan === 'disetujui_kasir') return 1;
+  return 2;
+};
 
 function printStruk(o) {
-  const items = (o.details || []).map(d => `<tr><td>${d.nama_barang} x${d.qty}${d.catatan ? `<div style="color:#b23c17;font-size:11px">${d.catatan}</div>` : ''}</td><td style="text-align:right">${rp(d.subtotal)}</td></tr>`).join('');
+  const items = (o.details || []).map((d) => `
+    <tr>
+      <td>${d.nama_barang} x${d.qty}${d.catatan ? `<div style="color:#b23c17;font-size:11px">${d.catatan}</div>` : ''}</td>
+      <td style="text-align:right">${rp(d.subtotal)}</td>
+    </tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Struk ${o.kode}</title>
   <style>body{font-family:Arial,sans-serif;padding:16px;color:#111} .wrap{max-width:320px;margin:0 auto} h2{margin:0;text-align:center} .muted{color:#666;font-size:12px;text-align:center} table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px} td{padding:4px 0;border-bottom:1px dashed #ddd} .tot td{font-weight:bold;border-bottom:none} .center{text-align:center;font-size:12px;color:#666;margin-top:12px}</style>
   </head><body><div class="wrap">
@@ -16,13 +70,14 @@ function printStruk(o) {
       <div><strong>Kode:</strong> ${o.kode}</div>
       <div><strong>Nama:</strong> ${o.nama_pelanggan}</div>
       <div><strong>Tipe:</strong> ${labelTipePesanan(o)}</div>
-      <div><strong>Kuah:</strong> ${o.kuah?.nama || '-'} / Level ${o.level}</div>
-      <div><strong>Waktu:</strong> ${new Date(o.dibuat_pada).toLocaleString('id-ID')}</div>
+      <div><strong>Racikan:</strong> ${jenisLabel(o.jenis_seblak)} / ${o.kuah?.nama || '-'} / ${rasaLabel(o.rasa)}</div>
+      <div><strong>Level:</strong> ${o.level} - ${levelLabel(o.level)}</div>
+      <div><strong>Waktu:</strong> ${fmtDateTime(o.dibuat_pada)}</div>
       <div><strong>Status:</strong> ${labelStatusPembayaran(o.status_pembayaran)} / ${labelStatusPesanan(o.status_pesanan)}</div>
     </div>
     <table>${items}
-      <tr><td>Kuah</td><td style="text-align:right">${Number(o.harga_kuah)>0?rp(o.harga_kuah):'Gratis'}</td></tr>
-      ${Number(o.surcharge_level)>0?`<tr><td>Biaya Tambahan Level ${o.level}</td><td style="text-align:right">${rp(o.surcharge_level)}</td></tr>`:''}
+      <tr><td>Kuah</td><td style="text-align:right">${Number(o.harga_kuah) > 0 ? rp(o.harga_kuah) : 'Gratis'}</td></tr>
+      ${Number(o.surcharge_level) > 0 ? `<tr><td>Biaya Tambahan Level ${o.level}</td><td style="text-align:right">${rp(o.surcharge_level)}</td></tr>` : ''}
       <tr class="tot"><td>Total</td><td style="text-align:right">${rp(o.tot_harga)}</td></tr>
     </table>
     ${o.catatan ? `<div style="font-size:12px">Catatan: ${o.catatan}</div>` : ''}
@@ -34,64 +89,511 @@ function printStruk(o) {
   w.document.close();
 }
 
-function OrderCard({ o, staf, showActions }) {
-  const readOnly = staf?.role === 'pemilik';
+function OrderCard({ o, readOnly, busy, onAction, onReceipt }) {
+  const isPending = o.status_pembayaran === 'pending' && o.status_pesanan === 'baru';
+  const details = o.details || [];
+  const kuahHarga = Number(o.harga_kuah) || 0;
+  const surcharge = Number(o.surcharge_level) || 0;
+
   return (
-    <div className="card card-soft mb-3 border-start border-4 border-danger"><div className="card-body">
-      <div className="d-flex justify-content-between"><div><strong className="text-brand">{o.kode}</strong> <span className={`badge text-bg-${statusBadge(o.status_pembayaran)}`}>{labelStatusPembayaran(o.status_pembayaran)}</span> <span className="badge text-bg-info">{labelStatusPesanan(o.status_pesanan)}</span></div><strong>{rp(o.tot_harga)}</strong></div>
-      <div className="small text-secondary mb-2">{o.nama_pelanggan} · {labelTipePesanan(o)} · {o.kuah?.nama || '-'} · Level {o.level} · {new Date(o.dibuat_pada).toLocaleString('id-ID')}</div>
-      {o.catatan && <div className="alert alert-warning py-1 px-2 small mb-2">Catatan: {o.catatan}</div>}
-      <div className="small mb-2">
-        {(o.details||[]).map(d => (
-          <span key={d.id} className="me-3 d-inline-block">
-            {d.nama_barang} <strong>×{d.qty}</strong>
-            {d.catatan && <span className="text-brand"> ({d.catatan})</span>}
-          </span>
-        ))}
-      </div>
-      <div className="d-flex gap-2 flex-wrap">
-        {showActions && !readOnly && (
-          <>
-            <button className="btn btn-brand btn-sm" onClick={() => router.post(`/kasir/pesanan/${o.id}/lunas`, {}, { preserveScroll: true })}>Konfirmasi Lunas & Setujui</button>
-            <button className="btn btn-outline-danger btn-sm" onClick={() => { if(confirm('Batalkan pesanan ini?')) router.post(`/kasir/pesanan/${o.id}/batal`, {}, { preserveScroll: true }); }}>Batalkan</button>
-          </>
+    <article className={`card kasir-order${isPending ? ' is-pending' : ''}`}>
+      <div className="card-body">
+        <div className="kasir-order-head">
+          <div className="kasir-order-main">
+            <div className="kasir-order-title">
+              <strong>{o.kode}</strong>
+              <span className={`badge text-bg-${PAY_BADGE[o.status_pembayaran] || 'secondary'}`}>{labelStatusPembayaran(o.status_pembayaran)}</span>
+              <span className={`badge text-bg-${ORDER_BADGE[o.status_pesanan] || 'secondary'}`}>{labelStatusPesanan(o.status_pesanan)}</span>
+            </div>
+            <div className="kasir-order-meta">
+              <span><i className="bi bi-person" aria-hidden="true"></i>{o.nama_pelanggan}</span>
+              <span><i className={`bi ${o.tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'}`} aria-hidden="true"></i>{labelTipePesanan(o)}</span>
+              <span><i className="bi bi-clock" aria-hidden="true"></i>{fmtDateTime(o.dibuat_pada)}</span>
+            </div>
+          </div>
+          <div className="kasir-order-total">
+            <span>Total</span>
+            <strong>{rp(o.tot_harga)}</strong>
+          </div>
+        </div>
+
+        <div className="kasir-recipe-grid">
+          <div className={`kasir-recipe${o.jenis_seblak ? '' : ' is-unknown'}`}>
+            <span>Jenis Seblak</span>
+            <strong>{jenisLabel(o.jenis_seblak)}</strong>
+          </div>
+          <div className="kasir-recipe">
+            <span>Jenis Kuah</span>
+            <strong>{o.kuah?.nama || '-'}</strong>
+          </div>
+          <div className={`kasir-recipe${o.rasa ? '' : ' is-unknown'}`}>
+            <span>Rasa</span>
+            <strong>{rasaLabel(o.rasa)}</strong>
+          </div>
+          <div className="kasir-recipe is-level">
+            <span>Level Pedas</span>
+            <strong><i className="bi bi-fire me-1" aria-hidden="true"></i>L{o.level} · {levelLabel(o.level)}</strong>
+          </div>
+        </div>
+
+        <div className="kasir-toppings">
+          <div className="kasir-block-label">
+            <i className="bi bi-basket" aria-hidden="true"></i>Topping ({details.length})
+          </div>
+          <div className="kasir-topping-list">
+            {details.length === 0 ? (
+              <span className="text-secondary small">Belum ada topping.</span>
+            ) : details.map((d) => (
+              <span className="kasir-topping" key={d.id}>
+                <span>{d.nama_barang}</span>
+                <b>×{d.qty}</b>
+                {d.catatan && <em>{d.catatan}</em>}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {o.catatan && (
+          <div className="kasir-order-note">
+            <i className="bi bi-chat-left-text" aria-hidden="true"></i>
+            <span><strong>Catatan:</strong> {o.catatan}</span>
+          </div>
         )}
-        <button className="btn btn-outline-secondary btn-sm" onClick={() => printStruk(o)}><i className="bi bi-printer me-1"></i>Struk</button>
+
+        <div className="kasir-order-foot">
+          <div className="kasir-breakdown">
+            <span>Subtotal <strong>{rp(o.harga_subtotal)}</strong></span>
+            <span>Kuah <strong>{kuahHarga > 0 ? rp(kuahHarga) : 'Gratis'}</strong></span>
+            {surcharge > 0 && <span>Level <strong>{rp(surcharge)}</strong></span>}
+          </div>
+          <div className="kasir-actions">
+            {!readOnly && isPending && (
+              <>
+                <button type="button" className="btn btn-brand btn-sm" disabled={busy} onClick={() => onAction(o, 'lunas')}>
+                  <i className="bi bi-check2-circle me-1" aria-hidden="true"></i>
+                  {busy ? 'Memproses…' : 'Konfirmasi Lunas & Proses'}
+                </button>
+                <button type="button" className="btn btn-outline-danger btn-sm" disabled={busy} onClick={() => onAction(o, 'batal')}>
+                  <i className="bi bi-x-circle me-1" aria-hidden="true"></i>Batalkan
+                </button>
+              </>
+            )}
+            {o.status_pesanan === 'disetujui_kasir' && (
+              <span className="kasir-hint"><i className="bi bi-hourglass-split" aria-hidden="true"></i>Menunggu dapur</span>
+            )}
+            {o.status_pesanan === 'disajikan' && (
+              <span className="kasir-hint is-done"><i className="bi bi-check2-all" aria-hidden="true"></i>Selesai disajikan</span>
+            )}
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => onReceipt(o)}>
+              <i className="bi bi-receipt me-1" aria-hidden="true"></i>Lihat Struk
+            </button>
+          </div>
+        </div>
       </div>
-    </div></div>
+    </article>
   );
 }
 
-export default function Kasir({ staf, pending, lunas, batal, kpi, terlaris }) {
-  useEffect(() => { const t = setInterval(() => router.reload({ only: ['pending','lunas','batal','kpi','terlaris'] }), 8000); return () => clearInterval(t); }, []);
+function ReceiptModal({ order, onClose }) {
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+
+  const o = order;
+  const details = o.details || [];
+  const kuahHarga = Number(o.harga_kuah) || 0;
+  const surcharge = Number(o.surcharge_level) || 0;
+
+  return (
+    <div
+      className="kasir-modal-backdrop"
+      role="presentation"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="kasir-modal" role="dialog" aria-modal="true" aria-labelledby="kasir-receipt-title">
+        <div className="kasir-modal-head">
+          <div>
+            <span className="kasir-modal-eyebrow"><i className="bi bi-receipt" aria-hidden="true"></i> Ringkasan Struk</span>
+            <h3 id="kasir-receipt-title" className="mb-0">{o.kode}</h3>
+          </div>
+          <button type="button" className="kasir-modal-close" aria-label="Tutup struk" onClick={onClose}>
+            <i className="bi bi-x-lg" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <div className="kasir-modal-body">
+          <div className="kasir-receipt-brand">
+            <span className="brand-mark"><i className="bi bi-fire" aria-hidden="true"></i></span>
+            <div>
+              <strong>Seblak Prasmanan</strong>
+              <small>Struk pesanan · {fmtDateTime(o.dibuat_pada)}</small>
+            </div>
+          </div>
+
+          <div className="kasir-receipt-meta">
+            <div><span>Pelanggan</span><strong>{o.nama_pelanggan}</strong></div>
+            <div><span>Penyajian</span><strong>{labelTipePesanan(o)}</strong></div>
+            <div><span>Pembayaran</span><strong>{labelStatusPembayaran(o.status_pembayaran)}</strong></div>
+            <div><span>Pesanan</span><strong>{labelStatusPesanan(o.status_pesanan)}</strong></div>
+          </div>
+
+          <div className="kasir-receipt-recipe">
+            <span><i className="bi bi-bowl-hot" aria-hidden="true"></i>{jenisLabel(o.jenis_seblak)}</span>
+            <span><i className="bi bi-cup-hot" aria-hidden="true"></i>{o.kuah?.nama || '-'}</span>
+            <span><i className="bi bi-stars" aria-hidden="true"></i>{rasaLabel(o.rasa)}</span>
+            <span className="is-spicy"><i className="bi bi-fire" aria-hidden="true"></i>L{o.level} · {levelLabel(o.level)}</span>
+          </div>
+
+          <table className="kasir-receipt-table">
+            <thead>
+              <tr><th>Item</th><th>Qty</th><th>Subtotal</th></tr>
+            </thead>
+            <tbody>
+              {details.map((d) => (
+                <tr key={d.id}>
+                  <td>
+                    {d.nama_barang}
+                    {d.catatan && <div className="kasir-receipt-item-note">{d.catatan}</div>}
+                  </td>
+                  <td>{d.qty}</td>
+                  <td>{rp(d.subtotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr><td colSpan="2">Subtotal</td><td>{rp(o.harga_subtotal)}</td></tr>
+              <tr><td colSpan="2">Kuah</td><td>{kuahHarga > 0 ? rp(kuahHarga) : 'Gratis'}</td></tr>
+              {surcharge > 0 && <tr><td colSpan="2">Biaya Level {o.level}</td><td>{rp(surcharge)}</td></tr>}
+              <tr className="is-total"><td colSpan="2">Total</td><td>{rp(o.tot_harga)}</td></tr>
+            </tfoot>
+          </table>
+
+          {o.catatan && (
+            <div className="kasir-receipt-note">
+              <strong>Catatan pesanan:</strong> {o.catatan}
+            </div>
+          )}
+        </div>
+
+        <div className="kasir-modal-foot">
+          <button type="button" className="btn btn-outline-secondary" onClick={onClose}>Tutup</button>
+          <button type="button" className="btn btn-brand" onClick={() => printStruk(o)}>
+            <i className="bi bi-printer me-1" aria-hidden="true"></i>Cetak Struk
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Kasir({ staf, pending, lunas, batal, kpi, terlaris, rekap_harian, rekap_bulanan }) {
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('semua');
+  const [tipeFilter, setTipeFilter] = useState('semua');
+  const [paused, setPaused] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastSync, setLastSync] = useState(() => new Date());
+  const [busyId, setBusyId] = useState(null);
+  const [receipt, setReceipt] = useState(null);
+  const [rekapMode, setRekapMode] = useState('harian');
+
+  const readOnly = staf?.role === 'pemilik';
+
+  const reloadDashboard = () => {
+    router.reload({
+      only: REFRESH_KEYS,
+      preserveScroll: true,
+      preserveState: true,
+      onStart: () => setRefreshing(true),
+      onFinish: () => {
+        setRefreshing(false);
+        setLastSync(new Date());
+      },
+    });
+  };
+
+  useEffect(() => {
+    if (paused) return undefined;
+    const timer = setInterval(reloadDashboard, AUTO_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const allOrders = useMemo(() => {
+    const map = new Map();
+    [...pending, ...lunas, ...batal].forEach((o) => map.set(o.id, o));
+    return [...map.values()].sort((a, b) => {
+      const rank = statusRank(a) - statusRank(b);
+      if (rank !== 0) return rank;
+      return new Date(b.dibuat_pada) - new Date(a.dibuat_pada) || b.id - a.id;
+    });
+  }, [pending, lunas, batal]);
+
+  const counts = useMemo(() => ({
+    semua: allOrders.length,
+    menunggu: allOrders.filter((o) => o.status_pembayaran === 'pending' && o.status_pesanan === 'baru').length,
+    diproses: allOrders.filter((o) => o.status_pesanan === 'disetujui_kasir').length,
+    selesai: allOrders.filter((o) => o.status_pesanan === 'disajikan').length,
+    batal: allOrders.filter((o) => o.status_pembayaran === 'batal' || o.status_pesanan === 'batal').length,
+  }), [allOrders]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allOrders.filter((o) => {
+      if (statusFilter === 'menunggu' && !(o.status_pembayaran === 'pending' && o.status_pesanan === 'baru')) return false;
+      if (statusFilter === 'diproses' && o.status_pesanan !== 'disetujui_kasir') return false;
+      if (statusFilter === 'selesai' && o.status_pesanan !== 'disajikan') return false;
+      if (statusFilter === 'batal' && !(o.status_pembayaran === 'batal' || o.status_pesanan === 'batal')) return false;
+      if (tipeFilter !== 'semua' && o.tipe !== tipeFilter) return false;
+      if (!q) return true;
+      const teks = [
+        o.nama_pelanggan,
+        o.kode,
+        o.no_meja != null ? `${o.no_meja} meja ${o.no_meja}` : '',
+        o.tipe === 'takeaway' ? 'bawa pulang takeaway' : 'makan di tempat dine in',
+      ].join(' ').toLowerCase();
+      return teks.includes(q);
+    });
+  }, [allOrders, statusFilter, tipeFilter, query]);
+
+  const handleAction = (o, action) => {
+    if (action === 'batal' && !confirm(`Batalkan pesanan ${o.kode}? Tindakan ini tidak dapat dibatalkan.`)) return;
+    setBusyId(o.id);
+    router.post(`/kasir/pesanan/${o.id}/${action}`, {}, {
+      preserveScroll: true,
+      preserveState: true,
+      onFinish: () => setBusyId(null),
+    });
+  };
+
+  const rekap = rekapMode === 'harian' ? (rekap_harian || []) : (rekap_bulanan || []);
+  const rekapMax = Math.max(1, ...rekap.map((r) => Number(r.omzet) || 0));
+  const bulanAktif = rekap_bulanan?.[rekap_bulanan.length - 1]?.bulan;
+
+  const filterAktif = statusFilter !== 'semua' || tipeFilter !== 'semua' || query.trim() !== '';
+
   return (
     <StaffLayout title="Dasbor Kasir">
       <Head title="Kasir" />
-      <div className="text-secondary mb-3">{staf?.nama} · {staf?.role} {staf?.role==='pemilik'?'(baca saja)':''} · muat ulang otomatis 8 detik</div>
-      <div className="row g-3 mb-4">
-        {[['Omzet Hari Ini', rp(kpi.omzet), `${kpi.lunas} pesanan lunas`], ['Antrean Dapur', kpi.antrean, 'antre dikerjakan'], ['Menunggu Bayar', kpi.pending, 'pesanan menunggu']].map(([l,v,c]) => (
-          <div className="col-md-4" key={l}><div className="card card-soft h-100"><div className="card-body"><div className="text-secondary small">{l}</div><div className="fs-4 fw-bold text-brand">{v}</div><div className="small text-secondary">{c}</div></div></div></div>
+
+      <div className="kasir-page">
+        <div className="kasir-subline">
+          <span><i className="bi bi-person-badge" aria-hidden="true"></i>{staf?.nama} · {staf?.role}</span>
+          {readOnly && <span className="kasir-readonly"><i className="bi bi-eye" aria-hidden="true"></i>Mode baca saja</span>}
+        </div>
+
+        <section className="card kasir-toolbar" aria-label="Pencarian, filter, dan pembaruan data">
+          <div className="kasir-toolbar-top">
+            <div className="kasir-sync">
+              <span className="kasir-sync-status">
+                <span className={`kasir-sync-dot${paused ? ' is-paused' : ' is-live'}`} aria-hidden="true"></span>
+                {paused ? 'Auto-refresh dijeda' : `Auto-refresh ${AUTO_REFRESH_MS / 1000} dtk`}
+                <span className="kasir-sync-sep">·</span>
+                Diperbarui {fmtTime(lastSync)}
+              </span>
+              <button type="button" className="kasir-sync-btn" onClick={reloadDashboard} disabled={refreshing}>
+                <i className={`bi ${refreshing ? 'bi-arrow-repeat is-spinning' : 'bi-arrow-clockwise'}`} aria-hidden="true"></i>
+                {refreshing ? 'Memuat…' : 'Refresh'}
+              </button>
+              <button type="button" className={`kasir-sync-btn${paused ? ' is-paused' : ''}`} onClick={() => setPaused((v) => !v)}>
+                <i className={`bi ${paused ? 'bi-play-fill' : 'bi-pause-fill'}`} aria-hidden="true"></i>
+                {paused ? 'Lanjutkan' : 'Jeda'}
+              </button>
+            </div>
+
+            <div className="kasir-search">
+              <i className="bi bi-search" aria-hidden="true"></i>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari nama pelanggan, kode, atau nomor meja…"
+                aria-label="Cari pesanan"
+              />
+              {query && (
+                <button type="button" className="kasir-search-clear" aria-label="Hapus pencarian" onClick={() => setQuery('')}>
+                  <i className="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="kasir-filter-row">
+            <div className="kasir-filter-scroll" role="group" aria-label="Filter status pesanan">
+              {STATUS_FILTERS.map((f) => (
+                <button
+                  type="button"
+                  key={f.id}
+                  className={`kasir-chip${statusFilter === f.id ? ' is-active' : ''}`}
+                  onClick={() => setStatusFilter(f.id)}
+                  aria-pressed={statusFilter === f.id}
+                >
+                  <i className={`bi ${f.icon}`} aria-hidden="true"></i>{f.label}
+                  <span className="kasir-chip-count">{counts[f.id] ?? 0}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="kasir-filter-row kasir-filter-row-tipe">
+            <div className="kasir-filter-scroll" role="group" aria-label="Filter tipe penyajian">
+              {TIPE_FILTERS.map((f) => (
+                <button
+                  type="button"
+                  key={f.id}
+                  className={`kasir-chip is-tipe${tipeFilter === f.id ? ' is-active' : ''}`}
+                  onClick={() => setTipeFilter(f.id)}
+                  aria-pressed={tipeFilter === f.id}
+                >
+                  <i className={`bi ${f.icon}`} aria-hidden="true"></i>{f.label}
+                </button>
+              ))}
+            </div>
+            {filterAktif && (
+              <button
+                type="button"
+                className="kasir-reset"
+                onClick={() => { setStatusFilter('semua'); setTipeFilter('semua'); setQuery(''); }}
+              >
+                <i className="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Reset
+              </button>
+            )}
+          </div>
+        </section>
+
+        <div className="kasir-kpi-grid">
+          <div className="kasir-kpi is-pending">
+            <span className="kasir-kpi-icon"><i className="bi bi-hourglass-split" aria-hidden="true"></i></span>
+            <span className="kasir-kpi-label">Menunggu Konfirmasi</span>
+            <span className="kasir-kpi-value">{kpi.menunggu}</span>
+            <span className="kasir-kpi-foot">pesanan hari ini</span>
+          </div>
+          <div className="kasir-kpi is-progress">
+            <span className="kasir-kpi-icon"><i className="bi bi-fire" aria-hidden="true"></i></span>
+            <span className="kasir-kpi-label">Sedang Diproses</span>
+            <span className="kasir-kpi-value">{kpi.diproses}</span>
+            <span className="kasir-kpi-foot">disiapkan dapur hari ini</span>
+          </div>
+          <div className="kasir-kpi is-done">
+            <span className="kasir-kpi-icon"><i className="bi bi-check2-circle" aria-hidden="true"></i></span>
+            <span className="kasir-kpi-label">Selesai</span>
+            <span className="kasir-kpi-value">{kpi.selesai}</span>
+            <span className="kasir-kpi-foot">disajikan hari ini</span>
+          </div>
+          <div className="kasir-kpi is-revenue">
+            <span className="kasir-kpi-icon"><i className="bi bi-wallet2" aria-hidden="true"></i></span>
+            <span className="kasir-kpi-label">Omzet Hari Ini</span>
+            <span className="kasir-kpi-value">{rp(kpi.omzet_harian)}</span>
+            <span className="kasir-kpi-foot">{kpi.transaksi_harian} transaksi lunas</span>
+          </div>
+          <div className="kasir-kpi is-revenue is-monthly">
+            <span className="kasir-kpi-icon"><i className="bi bi-graph-up-arrow" aria-hidden="true"></i></span>
+            <span className="kasir-kpi-label">Omzet Bulan Ini</span>
+            <span className="kasir-kpi-value">{rp(kpi.omzet_bulanan)}</span>
+            <span className="kasir-kpi-foot">{kpi.transaksi_bulanan} transaksi lunas · {bulanAktif ? fmtBulan(bulanAktif) : 'bulan berjalan'}</span>
+          </div>
+        </div>
+
+        <div className="kasir-insight-grid">
+          <section className="card kasir-panel" aria-labelledby="kasir-rekap-title">
+            <div className="kasir-panel-head">
+              <div>
+                <h5 id="kasir-rekap-title" className="mb-1">Rekap Omzet</h5>
+                <div className="small text-secondary">Hanya pesanan lunas & tidak dibatalkan.</div>
+              </div>
+              <div className="kasir-toggle" role="group" aria-label="Rentang rekap omzet">
+                <button type="button" className={rekapMode === 'harian' ? 'is-active' : ''} onClick={() => setRekapMode('harian')} aria-pressed={rekapMode === 'harian'}>7 Hari</button>
+                <button type="button" className={rekapMode === 'bulanan' ? 'is-active' : ''} onClick={() => setRekapMode('bulanan')} aria-pressed={rekapMode === 'bulanan'}>6 Bulan</button>
+              </div>
+            </div>
+            <div className="kasir-recap-list">
+              {rekap.length === 0 ? (
+                <div className="kasir-empty">Belum ada data omzet.</div>
+              ) : rekap.map((r) => {
+                const omzet = Number(r.omzet) || 0;
+                return (
+                  <div className="kasir-recap-row" key={r.tanggal || r.bulan}>
+                    <span className="kasir-recap-label">{rekapMode === 'harian' ? fmtHari(r.tanggal) : fmtBulan(r.bulan)}</span>
+                    <span className="kasir-recap-track">
+                      <span className="kasir-recap-bar" style={{ width: `${omzet > 0 ? Math.max(4, Math.round((omzet / rekapMax) * 100)) : 0}%` }} />
+                    </span>
+                    <span className="kasir-recap-amount">
+                      {rp(omzet)}
+                      <small>{r.transaksi} transaksi</small>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="card kasir-panel" aria-labelledby="kasir-terlaris-title">
+            <div className="kasir-panel-head">
+              <div>
+                <h5 id="kasir-terlaris-title" className="mb-1">Menu Terlaris Hari Ini</h5>
+                <div className="small text-secondary">Berdasarkan qty transaksi lunas.</div>
+              </div>
+            </div>
+            {(!terlaris || terlaris.length === 0) ? (
+              <div className="kasir-empty">Belum ada transaksi hari ini.</div>
+            ) : (
+              <div className="kasir-best-list">
+                {terlaris.map((t, i) => (
+                  <div className="kasir-best-row" key={`${t.nama_barang}-${i}`}>
+                    <span className={`kasir-best-rank${i === 0 ? ' is-top' : ''}`}>{i + 1}</span>
+                    <span className="kasir-best-name">{t.nama_barang}<small>× {t.total}</small></span>
+                    <strong>{rp(t.omzet)}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <div className="kasir-list-head">
+          <div>
+            <h4 className="mb-0">Daftar Pesanan</h4>
+            <span className="small text-secondary">
+              Menampilkan {filtered.length} dari {allOrders.length} pesanan terbaru{filterAktif ? ' (terfilter)' : ''}
+            </span>
+          </div>
+          <span className="kasir-total-chip"><i className="bi bi-receipt-cutoff" aria-hidden="true"></i>{kpi.total_hari_ini} pesanan hari ini</span>
+        </div>
+
+        {filtered.length === 0 ? (
+          <div className="card kasir-empty-card">
+            <i className="bi bi-inbox" aria-hidden="true"></i>
+            <strong>Tidak ada pesanan yang cocok.</strong>
+            <span>Ubah kata pencarian atau reset filter untuk melihat semua pesanan.</span>
+            {filterAktif && (
+              <button
+                type="button"
+                className="btn btn-outline-brand btn-sm"
+                onClick={() => { setStatusFilter('semua'); setTipeFilter('semua'); setQuery(''); }}
+              >
+                Reset filter
+              </button>
+            )}
+          </div>
+        ) : filtered.map((o) => (
+          <OrderCard
+            key={o.id}
+            o={o}
+            readOnly={readOnly}
+            busy={busyId === o.id}
+            onAction={handleAction}
+            onReceipt={setReceipt}
+          />
         ))}
       </div>
-      <div className="card card-soft mb-4"><div className="card-body">
-        <h5 className="fw-semibold mb-3">Menu Terlaris Hari Ini</h5>
-        {terlaris.length === 0 ? <div className="text-secondary">Belum ada transaksi hari ini.</div> : terlaris.map((t,i) => (
-          <div key={i} className="d-flex justify-content-between border-bottom py-2"><span><span className="badge text-bg-danger me-2">{i+1}</span>{t.nama_barang} <span className="text-secondary">× {t.total}</span></span><strong>{rp(t.omzet)}</strong></div>
-        ))}
-      </div></div>
 
-      <h4 className="fw-bold">Menunggu Pembayaran ({pending.length})</h4>
-      {pending.length === 0 ? <div className="card card-soft mb-4"><div className="card-body text-secondary">Tidak ada pesanan menunggu pembayaran.</div></div> : pending.map(o => <OrderCard key={o.id} o={o} staf={staf} showActions />)}
-
-      <h4 className="fw-bold mt-4">Sudah Lunas ({lunas.length})</h4>
-      {lunas.length === 0 ? <div className="text-secondary mb-4">Belum ada pembayaran tercatat.</div> : lunas.map(o => (
-        <div key={o.id} className="card card-soft mb-2"><div className="card-body py-3 d-flex justify-content-between align-items-center gap-2"><div><strong>{o.kode}</strong> <span className="badge text-bg-success">{labelStatusPembayaran(o.status_pembayaran)}</span> <span className="badge text-bg-info">{labelStatusPesanan(o.status_pesanan)}</span><div className="small text-secondary">{o.nama_pelanggan} · {labelTipePesanan(o)}</div></div><div className="d-flex align-items-center gap-2"><strong>{rp(o.tot_harga)}</strong><button className="btn btn-outline-secondary btn-sm" onClick={() => printStruk(o)}>Struk</button></div></div></div>
-      ))}
-
-      <h4 className="fw-bold mt-4">Dibatalkan ({batal.length})</h4>
-      {batal.length === 0 ? <div className="text-secondary">Tidak ada pesanan dibatalkan.</div> : batal.map(o => (
-        <div key={o.id} className="card card-soft mb-2"><div className="card-body py-3 d-flex justify-content-between text-secondary"><div><strong>{o.kode}</strong> <span className="badge text-bg-secondary">Batal</span><div className="small">{o.nama_pelanggan}</div></div><strong>{rp(o.tot_harga)}</strong></div></div>
-      ))}
+      {receipt && <ReceiptModal order={receipt} onClose={() => setReceipt(null)} />}
     </StaffLayout>
   );
 }

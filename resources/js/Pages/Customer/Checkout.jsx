@@ -4,6 +4,11 @@ import AppLayout from '../../Layouts/AppLayout';
 
 const CART_KEY = 'seblak_cart';
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
+const JENIS_LABEL = { nyemek: 'Nyemek', kuah: 'Kuah' };
+const RASA_LABEL = {
+  manis: 'Manis', asin: 'Asin', gurih: 'Gurih',
+  'pedas-manis': 'Pedas Manis', 'gurih-manis': 'Gurih Manis', 'asin-manis': 'Asin Manis',
+};
 
 export default function Checkout({ nama, tipe, meja, levelMap }) {
   const [cart, setCart] = useState(null);
@@ -36,6 +41,8 @@ export default function Checkout({ nama, tipe, meja, levelMap }) {
         catatan: cart.items[id].catatan || undefined,
       })),
       kuah_id: cart.kuahId, level: cart.level, catatan,
+      jenis_seblak: cart.jenis || undefined,
+      rasa: cart.rasa || undefined,
     };
     if (cart.editKode) payload.edit_kode = cart.editKode;
     try {
@@ -77,6 +84,9 @@ export default function Checkout({ nama, tipe, meja, levelMap }) {
                 ))}
               </ul>
               <div className="d-flex justify-content-between"><span>Kuah {cart.kuahNama}</span><span>{cart.kuahHarga > 0 ? rp(cart.kuahHarga) : 'Gratis'}</span></div>
+              <div className="d-flex justify-content-between"><span>Jenis Seblak</span><span>{JENIS_LABEL[cart.jenis] || 'Belum dipilih'}</span></div>
+              <div className="d-flex justify-content-between"><span>Rasa</span><span>{RASA_LABEL[cart.rasa] || 'Belum dipilih'}</span></div>
+              <div className="d-flex justify-content-between"><span>Level Pedas</span><span>Level {cart.level}</span></div>
               {totals.sur > 0 && <div className="d-flex justify-content-between"><span>Biaya Tambahan Level {cart.level}</span><span>{rp(totals.sur)}</span></div>}
               <hr />
               <div className="d-flex justify-content-between fs-5"><span>Total</span><strong className="text-brand">{rp(totals.total)}</strong></div>

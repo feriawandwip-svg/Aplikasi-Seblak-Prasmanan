@@ -14,7 +14,65 @@ class KasirController extends Controller
     {
         $staf = $request->attributes->get('staf');
         $orders = Pesanan::with(['details', 'kuah'])->orderByDesc('id')->limit(50)->get();
-        $today = now()->toDateString();
+
+        $akhirHari = now()->endOfDay();
+        $hariIni = Pesanan::query()->whereBetween('dibuat_pada', [now()->startOfDay(), $akhirHari]);
+
+        $omzetHarian = (float) (clone $hariIni)
+            ->where('status_pembayaran', 'lunas')
+            ->where('status_pesanan', '!=', 'batal')
+            ->sum('tot_harga');
+        $transaksiHarian = (int) (clone $hariIni)
+            ->where('status_pembayaran', 'lunas')
+            ->where('status_pesanan', '!=', 'batal')
+            ->count();
+        $menunggu = (int) (clone $hariIni)->where('status_pembayaran', 'pending')->where('status_pesanan', 'baru')->count();
+        $diproses = (int) (clone $hariIni)->where('status_pesanan', 'disetujui_kasir')->count();
+        $selesai = (int) (clone $hariIni)->where('status_pesanan', 'disajikan')->count();
+        $batalHariIni = (int) (clone $hariIni)->where('status_pembayaran', 'batal')->count();
+        $totalHariIni = (int) (clone $hariIni)->count();
+
+        $bulanIni = Pesanan::query()->whereBetween('dibuat_pada', [now()->startOfMonth(), $akhirHari]);
+        $omzetBulanan = (float) (clone $bulanIni)
+            ->where('status_pembayaran', 'lunas')
+            ->where('status_pesanan', '!=', 'batal')
+            ->sum('tot_harga');
+        $transaksiBulanan = (int) (clone $bulanIni)
+            ->where('status_pembayaran', 'lunas')
+            ->where('status_pesanan', '!=', 'batal')
+            ->count();
+
+        // Rekap portabel (MySQL & SQLite): agregasi dilakukan di PHP dari
+        // transaksi sah, tanpa fungsi tanggal khusus driver database.
+        $transaksiSah = Pesanan::query()
+            ->where('status_pembayaran', 'lunas')
+            ->where('status_pesanan', '!=', 'batal')
+            ->whereBetween('dibuat_pada', [now()->subMonths(5)->startOfMonth(), $akhirHari])
+            ->get(['dibuat_pada', 'tot_harga']);
+
+        $harianMap = $transaksiSah->groupBy(fn ($p) => $p->dibuat_pada->toDateString());
+        $rekapHarian = collect(range(6, 0))->map(function (int $mundur) use ($harianMap) {
+            $tanggal = now()->subDays($mundur)->toDateString();
+            $rows = $harianMap->get($tanggal, collect());
+
+            return [
+                'tanggal' => $tanggal,
+                'transaksi' => $rows->count(),
+                'omzet' => (float) $rows->sum('tot_harga'),
+            ];
+        })->values();
+
+        $bulananMap = $transaksiSah->groupBy(fn ($p) => $p->dibuat_pada->format('Y-m'));
+        $rekapBulanan = collect(range(5, 0))->map(function (int $mundur) use ($bulananMap) {
+            $bulan = now()->subMonths($mundur);
+            $rows = $bulananMap->get($bulan->format('Y-m'), collect());
+
+            return [
+                'bulan' => $bulan->format('Y-m'),
+                'transaksi' => $rows->count(),
+                'omzet' => (float) $rows->sum('tot_harga'),
+            ];
+        })->values();
 
         return Inertia::render('Staff/Kasir', [
             'staf' => $staf,
@@ -22,14 +80,25 @@ class KasirController extends Controller
             'lunas' => $orders->where('status_pembayaran', 'lunas')->values(),
             'batal' => $orders->where('status_pembayaran', 'batal')->values(),
             'kpi' => [
-                'omzet' => (float) Pesanan::where('status_pembayaran', 'lunas')->whereDate('dibuat_pada', $today)->sum('tot_harga'),
-                'lunas' => (int) Pesanan::where('status_pembayaran', 'lunas')->whereDate('dibuat_pada', $today)->count(),
+                'omzet' => $omzetHarian,
+                'lunas' => $transaksiHarian,
                 'antrean' => (int) Pesanan::where('status_pesanan', 'disetujui_kasir')->count(),
                 'pending' => (int) Pesanan::where('status_pembayaran', 'pending')->count(),
+                'menunggu' => $menunggu,
+                'diproses' => $diproses,
+                'selesai' => $selesai,
+                'batal' => $batalHariIni,
+                'total_hari_ini' => $totalHariIni,
+                'omzet_harian' => $omzetHarian,
+                'transaksi_harian' => $transaksiHarian,
+                'omzet_bulanan' => $omzetBulanan,
+                'transaksi_bulanan' => $transaksiBulanan,
             ],
+            'rekap_harian' => $rekapHarian,
+            'rekap_bulanan' => $rekapBulanan,
             'terlaris' => DB::table('pesanan_detail as d')
                 ->join('pesanan as p', 'p.id', '=', 'd.id_pesanan')
-                ->where('p.status_pembayaran', 'lunas')->whereDate('p.dibuat_pada', $today)
+                ->where('p.status_pembayaran', 'lunas')->whereDate('p.dibuat_pada', now()->toDateString())
                 ->select('d.nama_barang', DB::raw('SUM(d.qty) as total'), DB::raw('SUM(d.subtotal) as omzet'))
                 ->groupBy('d.nama_barang')->orderByDesc('total')->limit(5)->get(),
         ]);

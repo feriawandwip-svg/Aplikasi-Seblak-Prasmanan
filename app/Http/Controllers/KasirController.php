@@ -52,11 +52,7 @@ class KasirController extends Controller
             ],
             'rekap_harian' => OmzetReport::rekapHarianTerakhir(),
             'rekap_bulanan' => OmzetReport::rekapBulananTerakhir(),
-            'terlaris' => DB::table('pesanan_detail as d')
-                ->join('pesanan as p', 'p.id', '=', 'd.id_pesanan')
-                ->where('p.status_pembayaran', 'lunas')->whereDate('p.dibuat_pada', now()->toDateString())
-                ->select('d.nama_barang', DB::raw('SUM(d.qty) as total'), DB::raw('SUM(d.subtotal) as omzet'))
-                ->groupBy('d.nama_barang')->orderByDesc('total')->limit(5)->get(),
+            'terlaris' => OmzetReport::itemTerlaris(now()->startOfDay(), now()->endOfDay(), 5),
         ]);
     }
 

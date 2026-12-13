@@ -3,6 +3,7 @@
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DapurController;
 use App\Http\Controllers\KasirController;
+use App\Http\Controllers\MenuTerlarisController;
 use App\Http\Controllers\OmzetController;
 use App\Http\Controllers\QrController;
 use App\Http\Controllers\StaffAuthController;
@@ -29,6 +30,7 @@ Route::middleware('staff.auth')->group(function () {
     Route::middleware('staff.auth:kasir,admin,pemilik')->group(function () {
         Route::get('/kasir', [KasirController::class, 'index'])->name('kasir.index');
         Route::get('/omzet', [OmzetController::class, 'index'])->name('omzet.index');
+        Route::get('/menu-terlaris', [MenuTerlarisController::class, 'index'])->name('menu-terlaris.index');
         Route::post('/kasir/pesanan/{id}/lunas', [KasirController::class, 'confirmPaid'])->name('kasir.lunas');
         Route::post('/kasir/pesanan/{id}/batal', [KasirController::class, 'cancel'])->name('kasir.batal');
 

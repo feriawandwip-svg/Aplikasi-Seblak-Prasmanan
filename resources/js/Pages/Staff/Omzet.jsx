@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import StaffLayout from '../../Layouts/StaffLayout';
 
@@ -159,8 +159,6 @@ export default function Omzet({ staf, filters, hari_ini, bulan_ini, harian, bula
   const transaksiHarian = barisHarian.reduce((sum, r) => sum + (Number(r.transaksi) || 0), 0);
   const transaksiBulanan = barisBulanan.reduce((sum, r) => sum + (Number(r.transaksi) || 0), 0);
   const bulanDariTanggal = tanggal.slice(0, 7);
-
-  const menuTerlaris = terlaris || [];
 
   return (
     <StaffLayout title="Omzet">
@@ -341,33 +339,13 @@ export default function Omzet({ staf, filters, hari_ini, bulan_ini, harian, bula
             )}
           </section>
 
-          <section className="card kasir-panel" aria-labelledby="omzet-terlaris-title">
-            <div className="kasir-panel-head">
-              <div>
-                <h5 id="omzet-terlaris-title" className="mb-1">Menu Terlaris</h5>
-                <div className="small text-secondary">{fmtBulan(bulan)} · transaksi lunas</div>
-              </div>
-            </div>
-
-            {menuTerlaris.length === 0 ? (
-              <div className="kasir-empty">
-                <i className="bi bi-basket" aria-hidden="true"></i>
-                <span>Belum ada penjualan pada bulan ini.</span>
-              </div>
-            ) : (
-              <div className="kasir-best-list">
-                {menuTerlaris.map((item, index) => (
-                  <div className="kasir-best-row" key={item.nama_barang}>
-                    <span className={`kasir-best-rank${index === 0 ? ' is-top' : ''}`}>{index + 1}</span>
-                    <span className="kasir-best-name">
-                      {item.nama_barang}
-                      <small>{angka(item.total)} porsi</small>
-                    </span>
-                    <strong>{rp(item.omzet)}</strong>
-                  </div>
-                ))}
-              </div>
-            )}
+          <section className="card kasir-panel kasir-cta" aria-labelledby="omzet-terlaris-title">
+            <span className="kasir-cta-icon"><i className="bi bi-trophy" aria-hidden="true"></i></span>
+            <h5 id="omzet-terlaris-title" className="mb-1">Menu Terlaris</h5>
+            <p>Peringkat item, kuah, rasa, dan level pedas dari transaksi lunas dipindahkan ke halaman tersendiri.</p>
+            <Link className="btn btn-brand btn-sm" href="/menu-terlaris">
+              <i className="bi bi-bar-chart-line me-1" aria-hidden="true"></i>Buka Menu Terlaris
+            </Link>
           </section>
         </div>
 

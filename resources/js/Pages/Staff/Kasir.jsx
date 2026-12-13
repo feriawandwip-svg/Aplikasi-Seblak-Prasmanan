@@ -1,21 +1,17 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import StaffLayout from '../../Layouts/StaffLayout';
-import { labelStatusPembayaran, labelStatusPesanan, labelTipePesanan } from '../../labels';
+import {
+  labelStatusPembayaran,
+  labelStatusPesanan,
+  labelTipePesanan,
+  jenisSeblakLabel as jenisLabel,
+  levelLabel,
+  rasaLabel,
+} from '../../labels';
 
 const AUTO_REFRESH_MS = 8000;
 const REFRESH_KEYS = ['pending', 'lunas', 'batal', 'kpi', 'terlaris', 'rekap_harian', 'rekap_bulanan'];
-
-const LEVEL_LABELS = ['Adem Ayem', 'Hangat', 'Hangat Manja', 'Pedas Galak', 'Bencana', 'Pedas Kiamat', 'Pedas Anomali'];
-const JENIS_LABEL = { nyemek: 'Nyemek', kuah: 'Kuah' };
-const RASA_LABEL = {
-  manis: 'Manis',
-  asin: 'Asin',
-  gurih: 'Gurih',
-  'pedas-manis': 'Pedas Manis',
-  'gurih-manis': 'Gurih Manis',
-  'asin-manis': 'Asin Manis',
-};
 
 const PAY_BADGE = { pending: 'warning', lunas: 'success', batal: 'secondary' };
 const ORDER_BADGE = { baru: 'info', disetujui_kasir: 'primary', disajikan: 'success', batal: 'secondary' };
@@ -35,9 +31,6 @@ const TIPE_FILTERS = [
 ];
 
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
-const levelLabel = (level) => LEVEL_LABELS[Number(level)] || `Level ${level}`;
-const jenisLabel = (value) => JENIS_LABEL[value] || 'Belum tercatat';
-const rasaLabel = (value) => RASA_LABEL[value] || 'Belum tercatat';
 
 const fmtDateTime = (value) => {
   const d = new Date(value);
@@ -533,26 +526,13 @@ export default function Kasir({ staf, pending, lunas, batal, kpi, terlaris, reka
             </div>
           </section>
 
-          <section className="card kasir-panel" aria-labelledby="kasir-terlaris-title">
-            <div className="kasir-panel-head">
-              <div>
-                <h5 id="kasir-terlaris-title" className="mb-1">Menu Terlaris Hari Ini</h5>
-                <div className="small text-secondary">Berdasarkan qty transaksi lunas.</div>
-              </div>
-            </div>
-            {(!terlaris || terlaris.length === 0) ? (
-              <div className="kasir-empty">Belum ada transaksi hari ini.</div>
-            ) : (
-              <div className="kasir-best-list">
-                {terlaris.map((t, i) => (
-                  <div className="kasir-best-row" key={`${t.nama_barang}-${i}`}>
-                    <span className={`kasir-best-rank${i === 0 ? ' is-top' : ''}`}>{i + 1}</span>
-                    <span className="kasir-best-name">{t.nama_barang}<small>× {t.total}</small></span>
-                    <strong>{rp(t.omzet)}</strong>
-                  </div>
-                ))}
-              </div>
-            )}
+          <section className="card kasir-panel kasir-cta" aria-labelledby="kasir-terlaris-title">
+            <span className="kasir-cta-icon"><i className="bi bi-trophy" aria-hidden="true"></i></span>
+            <h5 id="kasir-terlaris-title" className="mb-1">Menu Terlaris</h5>
+            <p>Peringkat item, kuah, rasa, dan level pedas dari transaksi lunas kini punya halaman khusus.</p>
+            <Link className="btn btn-brand btn-sm" href="/menu-terlaris">
+              <i className="bi bi-bar-chart-line me-1" aria-hidden="true"></i>Buka Menu Terlaris
+            </Link>
           </section>
         </div>
 

@@ -3148,3 +3148,264 @@ body {
     grid-column: span 2;
   }
 }
+
+/* Halaman menu terlaris */
+.terlaris-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.terlaris-tab-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.terlaris-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.terlaris-tab-label i {
+  color: var(--accent-dark);
+}
+.terlaris-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: start;
+}
+.terlaris-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.terlaris-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.terlaris-row {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  gap: 0.7rem;
+  align-items: center;
+  padding: 0.62rem 0.1rem;
+  border-bottom: 1px dashed #f6e3dd;
+}
+.terlaris-row:first-child {
+  padding-top: 0.2rem;
+}
+.terlaris-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0.1rem;
+}
+.terlaris-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 0.55rem;
+  background: #fdf1ee;
+  color: var(--brand-dark);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.terlaris-rank.is-top {
+  background: linear-gradient(135deg, var(--accent), var(--brand));
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(153, 27, 27, 0.18);
+}
+.terlaris-info {
+  min-width: 0;
+}
+.terlaris-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terlaris-meta {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.terlaris-track {
+  display: block;
+  height: 0.5rem;
+  margin-top: 0.35rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #fdf1ee;
+}
+.terlaris-bar {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--brand) 100%);
+}
+.terlaris-value {
+  text-align: right;
+}
+.terlaris-value strong {
+  display: block;
+  color: var(--brand-deep);
+  font-size: 0.85rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.terlaris-value small {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.terlaris-spot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.terlaris-spot {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid #f6ded8;
+  border-radius: 0.8rem;
+  background: #fff;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.terlaris-spot:hover {
+  border-color: #fdba74;
+  background: #fff7ed;
+}
+.terlaris-spot:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 0.2rem rgba(220, 38, 38, 0.22);
+}
+.terlaris-spot-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 0.55rem;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-size: 0.9rem;
+}
+.terlaris-spot-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+.terlaris-spot-body small {
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.terlaris-spot-body strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terlaris-spot-value {
+  flex: 0 0 auto;
+  color: var(--brand-deep);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: right;
+  white-space: nowrap;
+}
+.terlaris-spot-value small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 600;
+}
+.terlaris-info ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+.terlaris-info li + li {
+  margin-top: 0.3rem;
+}
+.terlaris-info strong {
+  color: var(--brand-dark);
+}
+
+/* Ajakan menuju halaman menu terlaris di dasbor kasir & omzet */
+.kasir-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(249, 115, 22, 0.1), transparent 46%),
+    #fff;
+}
+.kasir-cta-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 0.8rem;
+  background: linear-gradient(135deg, var(--accent), var(--brand));
+  color: #fff;
+  font-size: 1.1rem;
+  box-shadow: 0 8px 18px rgba(153, 27, 27, 0.18);
+}
+.kasir-cta h5 {
+  margin: 0;
+  color: var(--brand-deep);
+  font-weight: 800;
+}
+.kasir-cta p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+@media (max-width: 991.98px) {
+  .terlaris-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 575.98px) {
+  .terlaris-row {
+    grid-template-columns: 1.7rem minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+  .terlaris-name {
+    font-size: 0.82rem;
+  }
+  .terlaris-value strong {
+    font-size: 0.78rem;
+  }
+  .terlaris-value small {
+    font-size: 0.64rem;
+  }
+}

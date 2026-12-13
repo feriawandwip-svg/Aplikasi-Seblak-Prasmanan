@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 const NAV_ITEMS = [
   { href: '/kasir', label: 'Dasbor Kasir', icon: 'bi-house-door', roles: ['kasir', 'admin', 'pemilik'] },
   { href: '/omzet', label: 'Omzet', icon: 'bi-graph-up-arrow', roles: ['kasir', 'admin', 'pemilik'] },
+  { href: '/menu-terlaris', label: 'Menu Terlaris', icon: 'bi-trophy', roles: ['kasir', 'admin', 'pemilik'] },
   { href: '/dapur', label: 'Dapur', icon: 'bi-fire', roles: ['dapur', 'admin', 'pemilik'] },
   { href: '/stok', label: 'Stok / Menu', icon: 'bi-basket', roles: ['kasir', 'admin', 'pemilik'] },
   { href: '/qr', label: 'QR / Meja', icon: 'bi-qr-code', roles: ['kasir', 'admin', 'pemilik'] },

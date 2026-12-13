@@ -18,3 +18,27 @@ export const labelStatusPesanan = (status) => STATUS_PESANAN[status] ?? status;
 
 export const labelTipePesanan = (pesanan) =>
   pesanan.tipe === 'takeaway' ? 'Bawa Pulang' : `Meja ${pesanan.no_meja ?? '-'}`;
+
+// Label level pedas yang dipakai konsisten di halaman pelanggan, kasir,
+// dan halaman menu terlaris.
+export const LEVEL_LABELS = ['Adem Ayem', 'Hangat', 'Hangat Manja', 'Pedas Galak', 'Bencana', 'Pedas Kiamat', 'Pedas Anomali'];
+
+export const levelLabel = (level) => LEVEL_LABELS[Number(level)] || `Level ${level}`;
+
+export const JENIS_SEBLAK_LABELS = {
+  nyemek: 'Nyemek',
+  kuah: 'Kuah',
+};
+
+export const jenisSeblakLabel = (value) => JENIS_SEBLAK_LABELS[value] || 'Belum tercatat';
+
+export const RASA_LABELS = {
+  manis: 'Manis',
+  asin: 'Asin',
+  gurih: 'Gurih',
+  'pedas-manis': 'Pedas Manis',
+  'gurih-manis': 'Gurih Manis',
+  'asin-manis': 'Asin Manis',
+};
+
+export const rasaLabel = (value) => RASA_LABELS[value] || 'Belum tercatat';

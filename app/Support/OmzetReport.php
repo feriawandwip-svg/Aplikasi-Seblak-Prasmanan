@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Pesanan;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -203,18 +204,152 @@ class OmzetReport
      */
     public static function terlarisBulan(CarbonInterface $bulan, int $limit = 5): Collection
     {
-        return DB::table('pesanan_detail as d')
-            ->join('pesanan as p', 'p.id', '=', 'd.id_pesanan')
-            ->where('p.status_pembayaran', 'lunas')
-            ->where('p.status_pesanan', '!=', 'batal')
-            ->whereBetween('p.dibuat_pada', [
-                $bulan->copy()->startOfMonth()->startOfDay(),
-                $bulan->copy()->endOfMonth()->endOfDay(),
-            ])
-            ->select('d.nama_barang', DB::raw('SUM(d.qty) as total'), DB::raw('SUM(d.subtotal) as omzet'))
+        return self::itemTerlaris(
+            $bulan->copy()->startOfMonth()->startOfDay(),
+            $bulan->copy()->endOfMonth()->endOfDay(),
+            $limit,
+        );
+    }
+
+    /**
+     * Ringkasan satu periode. Bila batas null, seluruh transaksi sah dihitung
+     * (dipakai untuk filter "Semua" pada halaman menu terlaris).
+     *
+     * @return array{omzet: float, transaksi: int, porsi: int, varian: int, rata_rata: float}
+     */
+    public static function ringkasanPeriode(?CarbonInterface $mulai = null, ?CarbonInterface $akhir = null): array
+    {
+        $pesanan = self::sah();
+        if ($mulai !== null && $akhir !== null) {
+            $pesanan->whereBetween('dibuat_pada', [$mulai, $akhir]);
+        }
+
+        $omzet = (float) (clone $pesanan)->sum('tot_harga');
+        $transaksi = (int) (clone $pesanan)->count();
+        $porsi = (int) self::detailSah($mulai, $akhir)->sum('d.qty');
+        $varian = (int) self::detailSah($mulai, $akhir)->distinct()->count('d.nama_barang');
+
+        return [
+            'omzet' => $omzet,
+            'transaksi' => $transaksi,
+            'porsi' => $porsi,
+            'varian' => $varian,
+            'rata_rata' => $transaksi > 0 ? $omzet / $transaksi : 0.0,
+        ];
+    }
+
+    /**
+     * Item & topping terlaris berdasarkan porsi terjual.
+     *
+     * @return Collection<int, array{nama_barang: string, total: int, transaksi: int, omzet: float}>
+     */
+    public static function itemTerlaris(?CarbonInterface $mulai = null, ?CarbonInterface $akhir = null, int $limit = 10): Collection
+    {
+        return self::detailSah($mulai, $akhir)
+            ->select('d.nama_barang', DB::raw('SUM(d.qty) as total'), DB::raw('COUNT(DISTINCT d.id_pesanan) as transaksi'), DB::raw('SUM(d.subtotal) as omzet'))
             ->groupBy('d.nama_barang')
             ->orderByDesc('total')
+            ->orderByDesc('omzet')
             ->limit($limit)
-            ->get();
+            ->get()
+            ->map(fn ($row) => [
+                'nama_barang' => (string) $row->nama_barang,
+                'total' => (int) $row->total,
+                'transaksi' => (int) $row->transaksi,
+                'omzet' => (float) $row->omzet,
+            ])
+            ->values();
+    }
+
+    /**
+     * Kuah terlaris. `total` adalah jumlah pesanan, `omzet` kontribusi harga kuah.
+     *
+     * @return Collection<int, array{nama: string, total: int, omzet: float}>
+     */
+    public static function kuahTerlaris(?CarbonInterface $mulai = null, ?CarbonInterface $akhir = null, int $limit = 8): Collection
+    {
+        return self::pesananSah($mulai, $akhir)
+            ->leftJoin('kuah as k', 'k.id', '=', 'p.id_kuah')
+            ->selectRaw("COALESCE(k.nama, 'Tanpa kuah') as nama, COUNT(*) as total, SUM(p.harga_kuah) as omzet")
+            ->groupBy('k.nama')
+            ->orderByDesc('total')
+            ->orderByDesc('omzet')
+            ->limit($limit)
+            ->get()
+            ->map(fn ($row) => [
+                'nama' => (string) $row->nama,
+                'total' => (int) $row->total,
+                'omzet' => (float) $row->omzet,
+            ])
+            ->values();
+    }
+
+    /**
+     * Rasa terlaris berdasarkan jumlah pesanan pada transaksi sah.
+     *
+     * @return Collection<int, array{nama: string, total: int, omzet: float}>
+     */
+    public static function rasaTerlaris(?CarbonInterface $mulai = null, ?CarbonInterface $akhir = null, int $limit = 8): Collection
+    {
+        return self::pesananSah($mulai, $akhir)
+            ->selectRaw("COALESCE(NULLIF(p.rasa, ''), 'Belum tercatat') as nama, COUNT(*) as total, SUM(p.tot_harga) as omzet")
+            ->groupBy('p.rasa')
+            ->orderByDesc('total')
+            ->orderByDesc('omzet')
+            ->limit($limit)
+            ->get()
+            ->map(fn ($row) => [
+                'nama' => (string) $row->nama,
+                'total' => (int) $row->total,
+                'omzet' => (float) $row->omzet,
+            ])
+            ->values();
+    }
+
+    /**
+     * Level pedas terlaris berdasarkan jumlah pesanan pada transaksi sah.
+     *
+     * @return Collection<int, array{level: int, total: int, omzet: float}>
+     */
+    public static function levelTerlaris(?CarbonInterface $mulai = null, ?CarbonInterface $akhir = null, int $limit = 8): Collection
+    {
+        return self::pesananSah($mulai, $akhir)
+            ->select('p.level', DB::raw('COUNT(*) as total'), DB::raw('SUM(p.tot_harga) as omzet'))
+            ->groupBy('p.level')
+            ->orderByDesc('total')
+            ->orderByDesc('omzet')
+            ->limit($limit)
+            ->get()
+            ->map(fn ($row) => [
+                'level' => (int) $row->level,
+                'total' => (int) $row->total,
+                'omzet' => (float) $row->omzet,
+            ])
+            ->values();
+    }
+
+    /**
+     * Query detail pesanan yang hanya berasal dari transaksi sah.
+     */
+    private static function detailSah(?CarbonInterface $mulai, ?CarbonInterface $akhir): QueryBuilder
+    {
+        return self::pesananSah($mulai, $akhir)
+            ->join('pesanan_detail as d', 'd.id_pesanan', '=', 'p.id');
+    }
+
+    /**
+     * Query pesanan sah dengan alias tabel `p`.
+     */
+    private static function pesananSah(?CarbonInterface $mulai, ?CarbonInterface $akhir): QueryBuilder
+    {
+        $query = DB::table('pesanan as p')
+            ->where('p.status_pembayaran', 'lunas')
+            ->where('p.status_pesanan', '!=', 'batal');
+
+        if ($mulai !== null && $akhir !== null) {
+            $query->whereBetween('p.dibuat_pada', [$mulai, $akhir]);
+        }
+
+        return $query;
     }
 }

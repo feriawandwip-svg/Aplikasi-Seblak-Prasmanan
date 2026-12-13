@@ -1,5 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import StaffLayout from '../../Layouts/StaffLayout';
 
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
@@ -92,6 +92,51 @@ export default function Stok({ staf, kategori, kuah, meja }) {
   const [editMenu, setEditMenu] = useState(null);
   const [editKuah, setEditKuah] = useState(null);
   const [editMeja, setEditMeja] = useState(null);
+  const [activeKat, setActiveKat] = useState('semua');
+  const navRef = useRef(null);
+
+  const totalMenu = useMemo(
+    () => kategori.reduce((jumlah, k) => jumlah + k.items.length, 0),
+    [kategori],
+  );
+  const kategoriTampil = activeKat === 'semua'
+    ? kategori
+    : kategori.filter((k) => k.id === activeKat);
+  const kategoriAktif = activeKat === 'semua' ? null : (kategoriTampil[0] || null);
+
+  // Kategori yang dihapus tidak boleh menyisakan tab kosong.
+  useEffect(() => {
+    if (activeKat !== 'semua' && !kategori.some((k) => k.id === activeKat)) {
+      setActiveKat('semua');
+    }
+  }, [kategori, activeKat]);
+
+  // Setelah kategori dipilih, bawa bar navigasi (dan daftar item di bawahnya)
+  // kembali ke layar tanpa perlu menggulir panjang.
+  const navPertama = useRef(true);
+  useEffect(() => {
+    if (navPertama.current) {
+      navPertama.current = false;
+      return;
+    }
+    const nav = navRef.current;
+    nav?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    // Pastikan pill aktif terlihat di dalam bar yang bisa digeser.
+    const pill = nav?.querySelector('.stok-cat-pill.is-active');
+    const scroller = pill?.parentElement;
+    if (pill && scroller) {
+      const target = pill.offsetLeft - (scroller.clientWidth - pill.offsetWidth) / 2;
+      scroller.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
+    }
+  }, [activeKat]);
+
+  const pilihKategori = (id) => {
+    if (id !== 'semua' && editMenu && editMenu.id_kategori !== id) {
+      setEditMenu(null);
+    }
+    setActiveKat(id);
+  };
 
   const katForm = useForm({ nama: '', urutan: 0 });
   const menuForm = useForm({ id_kategori: kategori[0]?.id || '', nama: '', harga_satuan: 0, satuan: 'porsi', foto: null });
@@ -186,6 +231,44 @@ export default function Stok({ staf, kategori, kuah, meja }) {
         )}
       </div>
 
+      <section className="stok-cat-nav" ref={navRef} aria-label="Navigasi kategori menu">
+        <div className="stok-cat-head">
+          <span className="stok-cat-title">
+            <i className="bi bi-tags" aria-hidden="true"></i>Kategori Menu
+          </span>
+          <span className="stok-cat-note">
+            {kategoriAktif
+              ? `${kategoriAktif.items.length} menu`
+              : `${kategori.length} kategori · ${totalMenu} menu`}
+          </span>
+        </div>
+        <div className="stok-cat-scroll" role="group" aria-label="Pilih kategori menu">
+          <button
+            type="button"
+            className={`stok-cat-pill${activeKat === 'semua' ? ' is-active' : ''}`}
+            onClick={() => pilihKategori('semua')}
+            aria-pressed={activeKat === 'semua'}
+          >
+            <i className="bi bi-grid-3x3-gap" aria-hidden="true"></i>
+            <span>Semua Kategori</span>
+            <span className="stok-cat-count">{totalMenu}</span>
+          </button>
+          {kategori.map((k) => (
+            <button
+              type="button"
+              key={k.id}
+              className={`stok-cat-pill${activeKat === k.id ? ' is-active' : ''}`}
+              onClick={() => pilihKategori(k.id)}
+              aria-pressed={activeKat === k.id}
+              title={`${k.nama} · ${k.items.length} menu`}
+            >
+              <span>{k.nama}</span>
+              <span className="stok-cat-count">{k.items.length}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       {showManage && !readOnly && (
         <div className="stok-form-panel" id="form-kategori">
           <h2 className="stok-form-title">Tambah Kategori</h2>
@@ -203,7 +286,7 @@ export default function Stok({ staf, kategori, kuah, meja }) {
         </div>
       )}
 
-      {kategori.map((k) => (
+      {kategoriTampil.map((k) => (
         <section className="stok-section" key={k.id}>
           <div className="stok-section-head">
             {editKat?.id === k.id ? (

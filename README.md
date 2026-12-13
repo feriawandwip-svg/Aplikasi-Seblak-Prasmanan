@@ -17,7 +17,7 @@ Halaman **/menu** pelanggan memakai 6 kategori standar (`KRP`, `ACI`, `FRZ`, `PR
 - **Omzet** (`/omzet`, kasir/admin/pemilik): omzet hari ini & bulan berjalan, rincian harian per bulan dan rincian bulanan per tahun, filter tanggal/bulan, auto-refresh 30 detik dengan jeda/manual. Hanya transaksi lunas yang dihitung.
 - **Menu Terlaris** (`/menu-terlaris`, kasir/admin/pemilik): peringkat item/topping (porsi, pesanan, nominal, kontribusi omzet), kuah, rasa, dan level pedas; filter periode Hari Ini/Bulan Ini/Semua; sorotan pemenang tiap kategori; auto-refresh 30 detik dengan jeda/manual. Tanpa foto bawaan pada item.
 - **Dapur**: antrean pesanan `disetujui_kasir`, tandai selesai/disajikan.
-- **Stok/Admin**: CRUD kategori/menu/kuah/meja, unggah & ganti foto menu/kuah. Status ketersediaan dikelola sistem (tanpa toggle manual), status tampil sebagai lencana hijau **Tersedia**.
+- **Stok/Admin**: CRUD kategori/menu/kuah/meja, unggah & ganti foto menu/kuah. Status ketersediaan dikelola sistem (tanpa toggle manual), status tampil sebagai lencana hijau **Tersedia**. Bar **Kategori Menu** berbentuk pill di atas daftar (geser horizontal di ponsel) memfilter tampilan per kategori tanpa memuat ulang halaman; pilihan **Semua Kategori** menampilkan seluruh menu, dan tab kategori menampilkan jumlah menu di dalamnya.
 - **QR Meja**: generate/cetak QR menuju URL pemesanan meja.
 - **Staf**: masuk dengan peran `kasir`, `dapur`, `admin`, `pemilik`, ganti kata sandi. `pemilik` mode baca saja.
 

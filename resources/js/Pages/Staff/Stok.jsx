@@ -28,6 +28,168 @@ function FotoKartu({ src, nama }) {
   );
 }
 
+function TambahMenuModal({ form, kategori, onClose, onSubmit, fotoPreview, onPilihFoto }) {
+  const [fileKey, setFileKey] = useState(0);
+
+  return (
+    <div
+      className="stok-modal-backdrop"
+      role="presentation"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="stok-modal" role="dialog" aria-modal="true" aria-labelledby="stok-menu-modal-title">
+        <div className="stok-modal-head">
+          <div>
+            <span className="stok-modal-eyebrow">
+              <i className="bi bi-plus-circle" aria-hidden="true"></i> Menu Baru
+            </span>
+            <h3 id="stok-menu-modal-title" className="mb-0">Tambah Menu</h3>
+          </div>
+          <button type="button" className="stok-modal-close" aria-label="Tutup form tambah menu" onClick={onClose}>
+            <i className="bi bi-x-lg" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <form id="form-tambah-menu" className="stok-modal-body" onSubmit={onSubmit}>
+          <div className="stok-modal-grid">
+            <div className="stok-modal-field is-full">
+              <label className="stok-modal-label" htmlFor="menu-nama">Nama Menu</label>
+              <input
+                id="menu-nama"
+                autoFocus
+                className={`form-control${form.errors.nama ? ' is-invalid' : ''}`}
+                placeholder="Mis. Kerupuk Mawar"
+                value={form.data.nama}
+                onChange={(e) => form.setData('nama', e.target.value)}
+                required
+              />
+              {form.errors.nama && <div className="stok-modal-error">{form.errors.nama}</div>}
+            </div>
+
+            <div className="stok-modal-field">
+              <label className="stok-modal-label" htmlFor="menu-kategori">Kategori</label>
+              <select
+                id="menu-kategori"
+                className={`form-select${form.errors.id_kategori ? ' is-invalid' : ''}`}
+                value={form.data.id_kategori}
+                onChange={(e) => form.setData('id_kategori', e.target.value)}
+                required
+              >
+                {kategori.map((c) => <option key={c.id} value={c.id}>{c.nama}</option>)}
+              </select>
+              {form.errors.id_kategori && <div className="stok-modal-error">{form.errors.id_kategori}</div>}
+            </div>
+
+            <div className="stok-modal-field">
+              <label className="stok-modal-label" htmlFor="menu-harga">Harga</label>
+              <div className="input-group">
+                <span className="input-group-text">Rp</span>
+                <input
+                  id="menu-harga"
+                  type="number"
+                  min="0"
+                  className={`form-control${form.errors.harga_satuan ? ' is-invalid' : ''}`}
+                  placeholder="0"
+                  value={form.data.harga_satuan}
+                  onChange={(e) => form.setData('harga_satuan', e.target.value)}
+                  required
+                />
+              </div>
+              {form.errors.harga_satuan && <div className="stok-modal-error">{form.errors.harga_satuan}</div>}
+            </div>
+
+            <div className="stok-modal-field">
+              <label className="stok-modal-label" htmlFor="menu-satuan">Satuan</label>
+              <input
+                id="menu-satuan"
+                list="stok-satuan-opsi"
+                className={`form-control${form.errors.satuan ? ' is-invalid' : ''}`}
+                placeholder="porsi"
+                value={form.data.satuan}
+                onChange={(e) => form.setData('satuan', e.target.value)}
+              />
+              <datalist id="stok-satuan-opsi">
+                <option value="porsi" />
+                <option value="porsi kecil" />
+                <option value="bungkus" />
+                <option value="pcs" />
+              </datalist>
+              {form.errors.satuan && <div className="stok-modal-error">{form.errors.satuan}</div>}
+            </div>
+
+            <div className="stok-modal-field">
+              <label className="stok-modal-label" htmlFor="menu-stok">Stok Awal</label>
+              <input
+                id="menu-stok"
+                type="number"
+                min="0"
+                step="1"
+                className={`form-control${form.errors.stok ? ' is-invalid' : ''}`}
+                placeholder="mis. 20"
+                value={form.data.stok}
+                onChange={(e) => form.setData('stok', e.target.value)}
+              />
+              <div className="stok-modal-hint">
+                Status <strong>Tersedia</strong> mengikuti stok otomatis: 0 = tidak tersedia,
+                kosongkan bila stok tidak dibatasi.
+              </div>
+              {form.errors.stok && <div className="stok-modal-error">{form.errors.stok}</div>}
+            </div>
+
+            <div className="stok-modal-field is-full">
+              <label className="stok-modal-label" htmlFor="menu-foto">
+                Foto Menu <span className="stok-modal-optional">(opsional)</span>
+              </label>
+              <div className="stok-upload">
+                <div className={`stok-upload-preview${fotoPreview ? ' has-file' : ''}`}>
+                  {fotoPreview ? (
+                    <img src={fotoPreview} alt="Pratinjau foto menu" />
+                  ) : (
+                    <div className="stok-upload-empty">
+                      <i className="bi bi-image" aria-hidden="true"></i>
+                      <span>Belum ada foto</span>
+                    </div>
+                  )}
+                </div>
+                <div className="stok-upload-body">
+                  <input
+                    key={fileKey}
+                    id="menu-foto"
+                    type="file"
+                    className={`form-control${form.errors.foto ? ' is-invalid' : ''}`}
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => onPilihFoto(e.target.files?.[0] || null)}
+                  />
+                  <div className="stok-modal-hint">jpg, png, webp · maks 2 MB. Tanpa foto, kartu memakai placeholder netral.</div>
+                  {form.errors.foto && <div className="stok-modal-error">{form.errors.foto}</div>}
+                  {fotoPreview && (
+                    <button
+                      type="button"
+                      className="stok-upload-clear"
+                      onClick={() => { onPilihFoto(null); setFileKey((k) => k + 1); }}
+                    >
+                      <i className="bi bi-x-circle" aria-hidden="true"></i> Hapus pilihan foto
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </form>
+
+        <div className="stok-modal-foot">
+          <button type="button" className="btn btn-outline-secondary" onClick={onClose} disabled={form.processing}>
+            Batal
+          </button>
+          <button type="submit" form="form-tambah-menu" className="btn btn-brand" disabled={form.processing}>
+            {form.processing ? 'Menyimpan…' : 'Simpan Menu'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function MenuEditor({ editMenu, setEditMenu, kategori, saveMenu }) {
   return (
     <div className="stok-editor">
@@ -67,6 +229,23 @@ function MenuEditor({ editMenu, setEditMenu, kategori, saveMenu }) {
           />
         </div>
       </div>
+      <div className="row g-2 mb-2">
+        <div className="col-4">
+          <label className="form-label small fw-semibold">Stok</label>
+          <input
+            type="number"
+            min="0"
+            step="1"
+            className="form-control form-control-sm"
+            placeholder="Tanpa batas"
+            value={editMenu.stok ?? ''}
+            onChange={(e) => setEditMenu({ ...editMenu, stok: e.target.value })}
+          />
+        </div>
+        <div className="col-8 d-flex align-items-end">
+          <div className="stok-editor-hint">0 = tidak tersedia · kosong = tanpa batas</div>
+        </div>
+      </div>
       <label className="form-label small fw-semibold">Ganti foto (jpg, png, webp · maks 2 MB)</label>
       <input
         type="file"
@@ -93,6 +272,8 @@ export default function Stok({ staf, kategori, kuah, meja }) {
   const [editKuah, setEditKuah] = useState(null);
   const [editMeja, setEditMeja] = useState(null);
   const [activeKat, setActiveKat] = useState('semua');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPreview, setMenuPreview] = useState(null);
   const navRef = useRef(null);
 
   const totalMenu = useMemo(
@@ -138,10 +319,55 @@ export default function Stok({ staf, kategori, kuah, meja }) {
     setActiveKat(id);
   };
 
+  // Kunci gulir halaman dan dukung tombol Escape saat modal tambah menu terbuka.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  // Pratinjau foto memakai object URL; bersihkan saat diganti atau modal ditutup.
+  useEffect(() => () => {
+    if (menuPreview?.startsWith('blob:')) URL.revokeObjectURL(menuPreview);
+  }, [menuPreview]);
+
   const katForm = useForm({ nama: '', urutan: 0 });
-  const menuForm = useForm({ id_kategori: kategori[0]?.id || '', nama: '', harga_satuan: 0, satuan: 'porsi', foto: null });
+  const menuForm = useForm({ id_kategori: kategori[0]?.id || '', nama: '', harga_satuan: '', satuan: 'porsi', stok: '', foto: null });
   const kuahForm = useForm({ nama: '', harga: 0, foto: null });
   const mejaForm = useForm({ nomor_meja: '', aktif: true });
+
+  const bukaTambahMenu = (idKategori) => {
+    const target = idKategori ?? (activeKat !== 'semua' ? activeKat : kategori[0]?.id);
+    menuForm.clearErrors();
+    menuForm.setData({
+      id_kategori: target ? String(target) : '',
+      nama: '',
+      harga_satuan: '',
+      satuan: 'porsi',
+      stok: '',
+      foto: null,
+    });
+    setMenuPreview(null);
+    setMenuOpen(true);
+  };
+
+  const tutupTambahMenu = () => {
+    setMenuOpen(false);
+    menuForm.clearErrors();
+    setMenuPreview(null);
+  };
+
+  const pilihFotoMenu = (file) => {
+    menuForm.setData('foto', file);
+    setMenuPreview(file ? URL.createObjectURL(file) : null);
+  };
 
   const submitKat = (e) => {
     e.preventDefault();
@@ -149,10 +375,19 @@ export default function Stok({ staf, kategori, kuah, meja }) {
   };
   const submitMenu = (e) => {
     e.preventDefault();
+    const targetKat = Number(menuForm.data.id_kategori);
     menuForm.post('/stok/menu', {
       forceFormData: true,
       preserveScroll: true,
-      onSuccess: () => menuForm.reset('nama', 'harga_satuan', 'satuan', 'foto'),
+      onSuccess: () => {
+        setMenuOpen(false);
+        setMenuPreview(null);
+        menuForm.reset();
+        // Fokuskan kategori tujuan agar menu baru langsung terlihat.
+        if (kategori.some((k) => k.id === targetKat)) {
+          setActiveKat(targetKat);
+        }
+      },
     });
   };
   const submitKuah = (e) => {
@@ -177,6 +412,7 @@ export default function Stok({ staf, kategori, kuah, meja }) {
       nama: editMenu.nama,
       harga_satuan: editMenu.harga,
       satuan: editMenu.satuan || 'porsi',
+      stok: editMenu.stok ?? '',
     };
     if (editMenu.fotoFile) payload.foto = editMenu.fotoFile;
     router.post(`/stok/menu/${editMenu.id}`, payload, {
@@ -221,8 +457,11 @@ export default function Stok({ staf, kategori, kuah, meja }) {
         </div>
         {!readOnly && (
           <div className="stok-head-actions">
-            <button type="button" className="btn btn-brand" onClick={bukaTambahKategori}>
-              <i className="bi bi-plus-lg" aria-hidden="true"></i> Tambah Kategori
+            <button type="button" className="btn btn-brand" onClick={() => bukaTambahMenu()} disabled={kategori.length === 0}>
+              <i className="bi bi-plus-lg" aria-hidden="true"></i> Tambah Menu
+            </button>
+            <button type="button" className="btn btn-outline-brand" onClick={bukaTambahKategori}>
+              <i className="bi bi-folder-plus" aria-hidden="true"></i> Tambah Kategori
             </button>
             <button type="button" className="btn btn-outline-brand" onClick={() => setShowManage((v) => !v)}>
               <i className="bi bi-sliders" aria-hidden="true"></i> {showManage ? 'Tutup Edit Stok' : 'Edit Stok'}
@@ -301,6 +540,9 @@ export default function Stok({ staf, kategori, kuah, meja }) {
                 <h2 className="stok-section-title">{k.nama} <span>· {k.items.length} menu</span></h2>
                 {!readOnly && (
                   <div className="stok-section-actions">
+                    <button type="button" className="stok-mini-btn is-add" onClick={() => bukaTambahMenu(k.id)} disabled={kategori.length === 0}>
+                      <i className="bi bi-plus-lg" aria-hidden="true"></i> Tambah Menu
+                    </button>
                     <button type="button" className="stok-mini-btn" onClick={() => setEditKat({ ...k })}>
                       <i className="bi bi-pencil" aria-hidden="true"></i> Kategori
                     </button>
@@ -330,6 +572,11 @@ export default function Stok({ staf, kategori, kuah, meja }) {
                             <div className="stok-card-price">
                               {rp(m.harga)} <span className="stok-card-unit">/ {m.satuan || 'porsi'}</span>
                             </div>
+                            {m.stok !== null && m.stok !== undefined && (
+                              <span className={`stok-card-stock${m.stok > 0 ? '' : ' is-empty'}`}>
+                                <i className="bi bi-box-seam" aria-hidden="true"></i> Stok {m.stok}
+                              </span>
+                            )}
                           </div>
                           <StatusBadge aktif={m.aktif} />
                         </div>
@@ -357,34 +604,6 @@ export default function Stok({ staf, kategori, kuah, meja }) {
           )}
         </section>
       ))}
-
-      {showManage && !readOnly && (
-        <div className="stok-form-panel">
-          <h2 className="stok-form-title">Tambah Menu</h2>
-          <form className="row g-2" onSubmit={submitMenu}>
-            <div className="col-12 col-md-3">
-              <select className="form-select" value={menuForm.data.id_kategori} onChange={(e) => menuForm.setData('id_kategori', e.target.value)}>
-                {kategori.map((c) => <option key={c.id} value={c.id}>{c.nama}</option>)}
-              </select>
-            </div>
-            <div className="col-12 col-md-3">
-              <input className="form-control" placeholder="Nama menu" value={menuForm.data.nama} onChange={(e) => menuForm.setData('nama', e.target.value)} required />
-            </div>
-            <div className="col-6 col-md-2">
-              <input type="number" className="form-control" placeholder="Harga" value={menuForm.data.harga_satuan} onChange={(e) => menuForm.setData('harga_satuan', e.target.value)} required />
-            </div>
-            <div className="col-6 col-md-2">
-              <input className="form-control" placeholder="Satuan" value={menuForm.data.satuan} onChange={(e) => menuForm.setData('satuan', e.target.value)} />
-            </div>
-            <div className="col-12 col-md-2">
-              <input type="file" className="form-control" accept="image/jpeg,image/png,image/webp" onChange={(e) => menuForm.setData('foto', e.target.files?.[0] || null)} />
-            </div>
-            <div className="col-12">
-              <button className="btn btn-brand" disabled={menuForm.processing}>Tambah Menu</button>
-            </div>
-          </form>
-        </div>
-      )}
 
       <section className="stok-section stok-section--kuah">
         <div className="stok-section-head">
@@ -540,6 +759,17 @@ export default function Stok({ staf, kategori, kuah, meja }) {
           </div>
         )}
       </section>
+
+      {menuOpen && !readOnly && (
+        <TambahMenuModal
+          form={menuForm}
+          kategori={kategori}
+          onClose={tutupTambahMenu}
+          onSubmit={submitMenu}
+          fotoPreview={menuPreview}
+          onPilihFoto={pilihFotoMenu}
+        />
+      )}
     </StaffLayout>
   );
 }

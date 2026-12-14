@@ -18,9 +18,10 @@ class StokController extends Controller
         $data = $kategori->map(fn ($k) => [
             'id' => $k->id, 'kode' => $k->kode, 'nama' => $k->nama, 'urutan' => $k->urutan,
             'items' => MenuItem::where('id_kategori', $k->id)->orderByDesc('aktif')->orderBy('id')
-                ->get(['id', 'id_kategori', 'nama', 'harga_satuan', 'satuan', 'foto', 'aktif'])->map(fn ($m) => [
+                ->get(['id', 'id_kategori', 'nama', 'harga_satuan', 'satuan', 'stok', 'foto', 'aktif'])->map(fn ($m) => [
                     'id' => $m->id, 'id_kategori' => $m->id_kategori, 'nama' => $m->nama, 'harga' => (float) $m->harga_satuan,
-                    'satuan' => $m->satuan ?: 'porsi', 'foto' => $m->foto, 'aktif' => (bool) $m->aktif,
+                    'satuan' => $m->satuan ?: 'porsi', 'stok' => $m->stok === null ? null : (int) $m->stok,
+                    'foto' => $m->foto, 'aktif' => (bool) $m->aktif,
                 ])->values(),
         ])->values();
 
@@ -95,15 +96,20 @@ class StokController extends Controller
             'nama' => 'required|string|max:100',
             'harga_satuan' => 'required|numeric|min:0',
             'satuan' => 'nullable|string|max:30',
+            'stok' => 'nullable|integer|min:0',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
+        $stok = $request->filled('stok') ? (int) $request->input('stok') : null;
+
         MenuItem::create([
             'id_kategori' => $data['id_kategori'],
             'nama' => $data['nama'],
             'harga_satuan' => $data['harga_satuan'],
             'satuan' => $data['satuan'] ?? 'porsi',
+            // Stok awal menentukan ketersediaan: 0 = tidak tersedia, kosong = tanpa batas.
+            'stok' => $stok,
+            'aktif' => $stok === null || $stok > 0,
             'foto' => $this->simpanFoto($request, 'menu'),
-            'aktif' => true,
         ]);
 
         return back()->with('ok', 'Menu ditambahkan.');
@@ -117,16 +123,26 @@ class StokController extends Controller
             'nama' => 'required|string|max:100',
             'harga_satuan' => 'required|numeric|min:0',
             'satuan' => 'nullable|string|max:30',
+            'stok' => 'nullable|integer|min:0',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
         $menu = MenuItem::findOrFail($id);
-        $menu->update([
+        $payload = [
             'id_kategori' => $data['id_kategori'],
             'nama' => $data['nama'],
             'harga_satuan' => $data['harga_satuan'],
             'satuan' => $data['satuan'] ?? ($menu->satuan ?: 'porsi'),
             'foto' => $this->simpanFoto($request, 'menu', $menu->foto),
-        ]);
+        ];
+
+        // Menu lama tanpa kolom stok tetap memakai status aktif yang sudah ada.
+        if ($request->exists('stok')) {
+            $stok = $request->filled('stok') ? (int) $request->input('stok') : null;
+            $payload['stok'] = $stok;
+            $payload['aktif'] = $stok === null || $stok > 0;
+        }
+
+        $menu->update($payload);
 
         return back()->with('ok', 'Menu diperbarui.');
     }

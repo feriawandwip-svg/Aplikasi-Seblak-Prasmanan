@@ -9,13 +9,13 @@ use Inertia\Inertia;
 
 class StaffAuthController extends Controller
 {
-    public function showLogin()
+    public function showLogin(Request $request)
     {
-        if (session('sbl_staf')) {
-            return $this->redirectByRole(session('sbl_staf.role'));
-        }
-
-        return Inertia::render('Staff/Login');
+        // Halaman login tetap dapat dibuka walau sudah ada sesi aktif agar staf
+        // bisa menambahkan peran lain (mis. dapur) tanpa mengeluarkan sesi kasir.
+        return Inertia::render('Staff/Login', [
+            'sesiAktif' => $request->session()->get('sbl_staf'),
+        ]);
     }
 
     public function login(Request $request)
@@ -31,13 +31,25 @@ class StaffAuthController extends Controller
             'dapur' => ['nama' => 'nama_koki', 'role' => 'dapur'],
         ];
 
+        $sudahMasuk = (bool) $request->session()->get('sbl_staf');
+
         foreach ($tables as $table => $cfg) {
             $row = DB::table($table)->where('username', $data['username'])->first();
             if ($row && Hash::check($data['password'], $row->password)) {
                 $role = $table === 'pengguna' ? $row->role : $cfg['role'];
                 $nama = $row->{$cfg['nama']};
-                $request->session()->regenerate();
-                session(['sbl_staf' => ['id' => $row->id, 'role' => $role, 'nama' => $nama, 'table' => $table]]);
+                $identitas = ['id' => $row->id, 'role' => $role, 'nama' => $nama, 'table' => $table];
+
+                // Regenerasi hanya saat transisi anonim -> login agar token CSRF
+                // tab/peran lain yang sudah terbuka tidak ikut kedaluwarsa.
+                if (! $sudahMasuk) {
+                    $request->session()->regenerate();
+                }
+
+                $peran = $this->identitasTersimpan($request);
+                $peran[$role] = $identitas;
+                $request->session()->put('sbl_staf_peran', $peran);
+                $request->session()->put('sbl_staf', $identitas);
 
                 return $this->redirectByRole($role)->with('welcome', "Selamat datang, {$nama}!");
             }
@@ -48,6 +60,8 @@ class StaffAuthController extends Controller
 
     public function logout(Request $request)
     {
+        // Mengakhiri seluruh identitas staf pada perangkat ini. Sesi browser/
+        // perangkat lain memakai cookie sendiri dan tidak terpengaruh.
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
@@ -79,6 +93,25 @@ class StaffAuthController extends Controller
         ]);
 
         return back()->with('ok', 'Kata sandi berhasil diperbarui.');
+    }
+
+    /**
+     * Semua identitas staf yang aktif pada sesi ini, termasuk sesi lama yang
+     * hanya menyimpan `sbl_staf`.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function identitasTersimpan(Request $request): array
+    {
+        $peran = $request->session()->get('sbl_staf_peran', []);
+        $peran = is_array($peran) ? $peran : [];
+
+        $utama = $request->session()->get('sbl_staf');
+        if (is_array($utama) && isset($utama['role']) && ! isset($peran[$utama['role']])) {
+            $peran[$utama['role']] = $utama;
+        }
+
+        return $peran;
     }
 
     private function redirectByRole(string $role)

@@ -19,7 +19,7 @@ Route::get('/sukses/{kode}', [CustomerController::class, 'success'])->name('cust
 
 Route::get('/login', [StaffAuthController::class, 'showLogin'])->name('staff.login');
 Route::post('/login', [StaffAuthController::class, 'login'])
-    ->middleware('throttle:6,1')
+    ->middleware('throttle:staff-login')
     ->name('staff.login.post');
 Route::post('/logout', [StaffAuthController::class, 'logout'])->name('staff.logout');
 

@@ -46,6 +46,12 @@ export default function StaffLayout({ children, title }) {
               <span>{item.label}</span>
             </Link>
           ))}
+          {staf && (
+            <Link href="/login" className="staff-nav-link">
+              <i className="bi bi-person-plus" aria-hidden="true"></i>
+              <span>Login Peran Lain</span>
+            </Link>
+          )}
           <button type="button" className="staff-nav-link staff-nav-logout" onClick={logout}>
             <i className="bi bi-box-arrow-right" aria-hidden="true"></i>
             <span>Keluar</span>

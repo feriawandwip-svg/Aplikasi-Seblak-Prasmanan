@@ -1259,6 +1259,62 @@ body {
   font-size: 0.8rem;
 }
 
+.login-active-session {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: -0.5rem 0 1rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #f0c9c1;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fff7f4 0%, #ffe9e2 100%);
+  color: var(--brand-deep);
+}
+.login-active-icon {
+  flex: 0 0 auto;
+  margin-top: 0.1rem;
+  color: var(--accent-dark);
+  font-size: 1.05rem;
+}
+.login-active-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.login-active-copy strong {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.login-active-copy strong span {
+  color: var(--accent-dark);
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.login-active-copy p {
+  margin: 0.2rem 0 0;
+  color: #8a4b45;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+.login-active-link {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: 999px;
+  background: var(--brand-dark);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.login-active-link:hover {
+  background: var(--brand-deep);
+  color: #fff;
+}
+
 .login-submit {
   height: 52px;
   border: 0;
@@ -1395,6 +1451,13 @@ body {
   }
   .login-demo-cred {
     font-size: 0.7rem;
+  }
+  .login-active-session {
+    flex-wrap: wrap;
+  }
+  .login-active-link {
+    width: 100%;
+    justify-content: center;
   }
   .login-chili--a {
     width: 68px;

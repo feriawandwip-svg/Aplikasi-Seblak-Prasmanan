@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
 const DEMO_ACCOUNTS = [
@@ -150,7 +150,7 @@ function StaffCrew() {
   );
 }
 
-export default function Login() {
+export default function Login({ sesiAktif }) {
   const { data, setData, post, processing, errors } = useForm({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [showResetHint, setShowResetHint] = useState(false);
@@ -197,6 +197,27 @@ export default function Login() {
               <div className="login-card">
                 <h1 className="login-title">Masuk Staf</h1>
                 <p className="login-subtitle">Kasir, dapur, admin, dan pemilik dalam satu pintu.</p>
+
+                {sesiAktif && (
+                  <div className="login-active-session" role="status">
+                    <i className="bi bi-person-check-fill login-active-icon" aria-hidden="true"></i>
+                    <div className="login-active-copy">
+                      <strong>
+                        Sesi aktif: {sesiAktif.nama} <span>({sesiAktif.role})</span>
+                      </strong>
+                      <p>
+                        Masuk dengan akun peran lain untuk membuka kasir dan dapur bersamaan di
+                        perangkat ini. Sesi di perangkat atau browser lain tetap aktif.
+                      </p>
+                    </div>
+                    <Link
+                      className="login-active-link"
+                      href={sesiAktif.role === 'dapur' ? '/dapur' : '/kasir'}
+                    >
+                      Dasbor <i className="bi bi-arrow-right" aria-hidden="true"></i>
+                    </Link>
+                  </div>
+                )}
 
                 {errors.username && (
                   <div className="alert alert-danger py-2 px-3 small" role="alert">{errors.username}</div>
@@ -266,7 +287,7 @@ export default function Login() {
                   <button type="submit" className="btn login-submit w-100" disabled={processing}>
                     {processing ? (
                       <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Memproses…</>
-                    ) : 'Masuk'}
+                    ) : (sesiAktif ? 'Masuk & Tambah Peran' : 'Masuk')}
                   </button>
                 </form>
 

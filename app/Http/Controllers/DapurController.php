@@ -14,9 +14,27 @@ class DapurController extends Controller
     {
         $staf = $request->attributes->get('staf');
 
+        $base = Pesanan::with(['details', 'kuah', 'racikan.kuah', 'racikan.details']);
+
+        $aktif = (clone $base)
+            ->where('status_pesanan', 'disetujui_kasir')
+            ->orderBy('id')
+            ->get();
+
+        // Riwayat pesanan selesai (paling baru dulu) untuk koki.
+        $selesai = (clone $base)
+            ->where('status_pesanan', 'disajikan')
+            ->orderByDesc('diperbarui_pada')
+            ->orderByDesc('id')
+            ->limit(120)
+            ->get();
+
         return Inertia::render('Staff/Dapur', [
             'staf' => $staf,
-            'orders' => Pesanan::with(['details', 'kuah', 'racikan.kuah', 'racikan.details'])->where('status_pesanan', 'disetujui_kasir')->orderBy('id')->get(),
+            // `orders` dipertahankan untuk kompatibilitas; UI memakai `aktif`.
+            'orders' => $aktif,
+            'aktif' => $aktif,
+            'selesai' => $selesai,
         ]);
     }
 

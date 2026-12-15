@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import StaffLayout from '../../Layouts/StaffLayout';
 import {
@@ -18,8 +18,8 @@ const ORDER_BADGE = { baru: 'info', disetujui_kasir: 'primary', disajikan: 'succ
 
 const STATUS_FILTERS = [
   { id: 'semua', label: 'Semua', icon: 'bi-grid-1x2' },
-  { id: 'menunggu', label: 'Menunggu', icon: 'bi-hourglass-split' },
-  { id: 'diproses', label: 'Diproses', icon: 'bi-fire' },
+  { id: 'menunggu', label: 'Menunggu Konfirmasi', icon: 'bi-hourglass-split' },
+  { id: 'diproses', label: 'Sedang Diproses', icon: 'bi-fire' },
   { id: 'selesai', label: 'Selesai', icon: 'bi-check2-circle' },
   { id: 'batal', label: 'Batal', icon: 'bi-x-circle' },
 ];
@@ -39,8 +39,6 @@ const fmtDateTime = (value) => {
     : d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 const fmtTime = (value) => value.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const fmtHari = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
-const fmtBulan = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
 
 const statusRank = (o) => {
   if (o.status_pembayaran === 'batal' || o.status_pesanan === 'batal') return 3;
@@ -361,7 +359,7 @@ function ReceiptModal({ order, onClose }) {
   );
 }
 
-export default function Kasir({ staf, pending, lunas, batal, kpi, terlaris, rekap_harian, rekap_bulanan }) {
+export default function Kasir({ staf, pending, lunas, batal, kpi }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('semua');
   const [tipeFilter, setTipeFilter] = useState('semua');
@@ -370,7 +368,6 @@ export default function Kasir({ staf, pending, lunas, batal, kpi, terlaris, reka
   const [lastSync, setLastSync] = useState(() => new Date());
   const [busyId, setBusyId] = useState(null);
   const [receipt, setReceipt] = useState(null);
-  const [rekapMode, setRekapMode] = useState('harian');
 
   const readOnly = staf?.role === 'pemilik';
 
@@ -439,10 +436,6 @@ export default function Kasir({ staf, pending, lunas, batal, kpi, terlaris, reka
       onFinish: () => setBusyId(null),
     });
   };
-
-  const rekap = rekapMode === 'harian' ? (rekap_harian || []) : (rekap_bulanan || []);
-  const rekapMax = Math.max(1, ...rekap.map((r) => Number(r.omzet) || 0));
-  const bulanAktif = rekap_bulanan?.[rekap_bulanan.length - 1]?.bulan;
 
   const filterAktif = statusFilter !== 'semua' || tipeFilter !== 'semua' || query.trim() !== '';
 
@@ -554,61 +547,6 @@ export default function Kasir({ staf, pending, lunas, batal, kpi, terlaris, reka
             <span className="kasir-kpi-value">{kpi.selesai}</span>
             <span className="kasir-kpi-foot">disajikan hari ini</span>
           </div>
-          <div className="kasir-kpi is-revenue">
-            <span className="kasir-kpi-icon"><i className="bi bi-wallet2" aria-hidden="true"></i></span>
-            <span className="kasir-kpi-label">Omzet Hari Ini</span>
-            <span className="kasir-kpi-value">{rp(kpi.omzet_harian)}</span>
-            <span className="kasir-kpi-foot">{kpi.transaksi_harian} transaksi lunas</span>
-          </div>
-          <div className="kasir-kpi is-revenue is-monthly">
-            <span className="kasir-kpi-icon"><i className="bi bi-graph-up-arrow" aria-hidden="true"></i></span>
-            <span className="kasir-kpi-label">Omzet Bulan Ini</span>
-            <span className="kasir-kpi-value">{rp(kpi.omzet_bulanan)}</span>
-            <span className="kasir-kpi-foot">{kpi.transaksi_bulanan} transaksi lunas · {bulanAktif ? fmtBulan(bulanAktif) : 'bulan berjalan'}</span>
-          </div>
-        </div>
-
-        <div className="kasir-insight-grid">
-          <section className="card kasir-panel" aria-labelledby="kasir-rekap-title">
-            <div className="kasir-panel-head">
-              <div>
-                <h5 id="kasir-rekap-title" className="mb-1">Rekap Omzet</h5>
-                <div className="small text-secondary">Hanya pesanan lunas & tidak dibatalkan.</div>
-              </div>
-              <div className="kasir-toggle" role="group" aria-label="Rentang rekap omzet">
-                <button type="button" className={rekapMode === 'harian' ? 'is-active' : ''} onClick={() => setRekapMode('harian')} aria-pressed={rekapMode === 'harian'}>7 Hari</button>
-                <button type="button" className={rekapMode === 'bulanan' ? 'is-active' : ''} onClick={() => setRekapMode('bulanan')} aria-pressed={rekapMode === 'bulanan'}>6 Bulan</button>
-              </div>
-            </div>
-            <div className="kasir-recap-list">
-              {rekap.length === 0 ? (
-                <div className="kasir-empty">Belum ada data omzet.</div>
-              ) : rekap.map((r) => {
-                const omzet = Number(r.omzet) || 0;
-                return (
-                  <div className="kasir-recap-row" key={r.tanggal || r.bulan}>
-                    <span className="kasir-recap-label">{rekapMode === 'harian' ? fmtHari(r.tanggal) : fmtBulan(r.bulan)}</span>
-                    <span className="kasir-recap-track">
-                      <span className="kasir-recap-bar" style={{ width: `${omzet > 0 ? Math.max(4, Math.round((omzet / rekapMax) * 100)) : 0}%` }} />
-                    </span>
-                    <span className="kasir-recap-amount">
-                      {rp(omzet)}
-                      <small>{r.transaksi} transaksi</small>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="card kasir-panel kasir-cta" aria-labelledby="kasir-terlaris-title">
-            <span className="kasir-cta-icon"><i className="bi bi-trophy" aria-hidden="true"></i></span>
-            <h5 id="kasir-terlaris-title" className="mb-1">Menu Terlaris</h5>
-            <p>Peringkat item, kuah, rasa, dan level pedas dari transaksi lunas kini punya halaman khusus.</p>
-            <Link className="btn btn-brand btn-sm" href="/menu-terlaris">
-              <i className="bi bi-bar-chart-line me-1" aria-hidden="true"></i>Buka Menu Terlaris
-            </Link>
-          </section>
         </div>
 
         <div className="kasir-list-head">

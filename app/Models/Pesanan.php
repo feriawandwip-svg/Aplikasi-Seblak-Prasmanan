@@ -11,13 +11,14 @@ class Pesanan extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'kode', 'id_pelanggan', 'nama_pelanggan', 'no_meja', 'id_kasir', 'id_dapur',
+        'kode', 'id_pelanggan', 'nama_pelanggan', 'jumlah_orang', 'no_meja', 'id_kasir', 'id_dapur',
         'tipe', 'metode_bayar', 'id_kuah', 'level', 'jenis_seblak', 'rasa', 'harga_subtotal', 'harga_kuah',
         'surcharge_level', 'tot_harga', 'status_pembayaran', 'status_pesanan', 'catatan',
         'dibuat_pada', 'diperbarui_pada',
     ];
 
     protected $casts = [
+        'jumlah_orang' => 'integer',
         'harga_subtotal' => 'decimal:2',
         'harga_kuah' => 'decimal:2',
         'surcharge_level' => 'decimal:2',
@@ -29,6 +30,11 @@ class Pesanan extends Model
     public function details()
     {
         return $this->hasMany(PesananDetail::class, 'id_pesanan');
+    }
+
+    public function racikan()
+    {
+        return $this->hasMany(PesananRacikan::class, 'id_pesanan')->orderBy('urutan')->orderBy('id');
     }
 
     public function kuah()

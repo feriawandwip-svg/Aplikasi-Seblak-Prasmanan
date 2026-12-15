@@ -1,15 +1,8 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
+import CustomerProfileForm from '../../Components/CustomerProfileForm';
 
 export default function Index({ mejaList, prefill }) {
-  const { data, setData, post, processing, errors } = useForm({
-    nama: prefill?.nama || '',
-    tipe: prefill?.tipe || 'dine-in',
-    meja: prefill?.meja || '',
-  });
-
-  const submit = (e) => { e.preventDefault(); post('/mulai'); };
-
   return (
     <AppLayout>
       <Head title="Mulai Pesan" />
@@ -22,36 +15,12 @@ export default function Index({ mejaList, prefill }) {
           </div>
           <div className="card card-soft">
             <div className="card-body p-4 p-md-5">
-              {(errors.nama || errors.meja) && <div className="alert alert-danger">{errors.nama || errors.meja}</div>}
-              <form onSubmit={submit}>
-                <div className="mb-3">
-                  <label className="form-label fw-semibold">Nama Anda</label>
-                  <input className="form-control form-control-lg" value={data.nama} onChange={e => setData('nama', e.target.value)} placeholder="Contoh: Budi" maxLength={80} required />
-                </div>
-                <div className="mb-3">
-                  <label className="form-label fw-semibold">Tipe Pesanan</label>
-                  <div className="row g-2">
-                    <div className="col-6">
-                      <input type="radio" className="btn-check" name="tipe" id="dinein" checked={data.tipe === 'dine-in'} onChange={() => setData('tipe', 'dine-in')} />
-                      <label className="btn type-choice w-100 py-3" htmlFor="dinein"><i className="bi bi-shop d-block fs-4 mb-1"></i>Makan di Tempat</label>
-                    </div>
-                    <div className="col-6">
-                      <input type="radio" className="btn-check" name="tipe" id="takeaway" checked={data.tipe === 'takeaway'} onChange={() => setData('tipe', 'takeaway')} />
-                      <label className="btn type-choice w-100 py-3" htmlFor="takeaway"><i className="bi bi-bag-check d-block fs-4 mb-1"></i>Bawa Pulang</label>
-                    </div>
-                  </div>
-                </div>
-                {data.tipe === 'dine-in' && (
-                  <div className="mb-4">
-                    <label className="form-label fw-semibold">Nomor Meja</label>
-                    <select className="form-select form-select-lg" value={data.meja} onChange={e => setData('meja', e.target.value)} required>
-                      <option value="">Pilih nomor meja…</option>
-                      {mejaList.map(m => <option key={m} value={m}>Meja {m}</option>)}
-                    </select>
-                  </div>
-                )}
-                <button className="btn btn-brand btn-lg w-100" disabled={processing}>Lanjut Pilih Menu <i className="bi bi-arrow-right ms-1"></i></button>
-              </form>
+              <CustomerProfileForm
+                mejaList={mejaList}
+                initial={prefill}
+                scan={{ qr: false }}
+                submitLabel="Lanjut Pilih Menu"
+              />
             </div>
           </div>
         </div>

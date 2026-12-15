@@ -14,7 +14,7 @@ class KasirController extends Controller
     public function index(Request $request)
     {
         $staf = $request->attributes->get('staf');
-        $orders = Pesanan::with(['details', 'kuah'])->orderByDesc('id')->limit(50)->get();
+        $orders = Pesanan::with(['details', 'kuah', 'racikan.kuah', 'racikan.details'])->orderByDesc('id')->limit(50)->get();
 
         $ringkasan = OmzetReport::ringkasan();
         $omzetHarian = $ringkasan['hari_ini']['omzet'];

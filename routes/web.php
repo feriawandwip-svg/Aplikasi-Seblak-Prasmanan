@@ -53,6 +53,10 @@ Route::middleware('staff.auth')->group(function () {
         Route::post('/stok/meja/{id}/toggle', [StokController::class, 'toggleMeja'])->name('stok.meja.toggle');
 
         Route::get('/qr', [QrController::class, 'index'])->name('qr.index');
+        Route::post('/qr/meja', [QrController::class, 'store'])->name('qr.meja.store');
+        Route::post('/qr/meja/generate', [QrController::class, 'generate'])->name('qr.meja.generate');
+        Route::put('/qr/meja/{id}', [QrController::class, 'update'])->name('qr.meja.update');
+        Route::delete('/qr/meja/{id}', [QrController::class, 'destroy'])->name('qr.meja.destroy');
     });
 
     Route::middleware('staff.auth:dapur,admin,pemilik')->group(function () {

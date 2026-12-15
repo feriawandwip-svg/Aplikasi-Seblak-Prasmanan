@@ -17,14 +17,20 @@ export default function StaffLayout({ children, title }) {
   const staf = auth?.staff;
   const path = (page.url || '/').split('?')[0];
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   useEffect(() => {
     setMenuOpen(false);
   }, [path]);
 
-  const logout = (e) => {
+  const mintaLogout = (e) => {
     e.preventDefault();
-    if (confirm('Yakin keluar?')) router.post('/logout');
+    setMenuOpen(false);
+    setConfirmLogout(true);
+  };
+
+  const logout = () => {
+    router.post('/logout');
   };
 
   return (
@@ -46,13 +52,7 @@ export default function StaffLayout({ children, title }) {
               <span>{item.label}</span>
             </Link>
           ))}
-          {staf && (
-            <Link href="/login" className="staff-nav-link">
-              <i className="bi bi-person-plus" aria-hidden="true"></i>
-              <span>Login Peran Lain</span>
-            </Link>
-          )}
-          <button type="button" className="staff-nav-link staff-nav-logout" onClick={logout}>
+          <button type="button" className="staff-nav-link staff-nav-logout" onClick={mintaLogout}>
             <i className="bi bi-box-arrow-right" aria-hidden="true"></i>
             <span>Keluar</span>
           </button>
@@ -101,6 +101,26 @@ export default function StaffLayout({ children, title }) {
           {children}
         </main>
       </div>
+
+      {confirmLogout && (
+        <div className="logout-modal-backdrop" role="dialog" aria-modal="true" aria-label="Konfirmasi keluar">
+          <div className="card card-soft logout-modal">
+            <div className="card-body p-4">
+              <div className="d-flex align-items-start gap-3 mb-3">
+                <div className="logout-modal-icon"><i className="bi bi-box-arrow-right"></i></div>
+                <div>
+                  <h5 className="fw-bold mb-1">Keluar dari akun?</h5>
+                  <p className="text-secondary small mb-0">Apakah Anda yakin ingin keluar dari akun ini? Anda perlu login lagi untuk mengakses dasbor.</p>
+                </div>
+              </div>
+              <div className="d-flex justify-content-end gap-2">
+                <button type="button" className="btn btn-outline-secondary" onClick={() => setConfirmLogout(false)}>Batal</button>
+                <button type="button" className="btn btn-danger" onClick={logout}>Ya, Keluar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

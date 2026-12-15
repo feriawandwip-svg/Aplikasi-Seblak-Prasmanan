@@ -16,7 +16,7 @@ class DapurController extends Controller
 
         return Inertia::render('Staff/Dapur', [
             'staf' => $staf,
-            'orders' => Pesanan::with(['details', 'kuah'])->where('status_pesanan', 'disetujui_kasir')->orderBy('id')->get(),
+            'orders' => Pesanan::with(['details', 'kuah', 'racikan.kuah', 'racikan.details'])->where('status_pesanan', 'disetujui_kasir')->orderBy('id')->get(),
         ]);
     }
 

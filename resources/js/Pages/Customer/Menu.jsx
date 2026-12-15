@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import AppLayout from '../../Layouts/AppLayout';
+import CustomerProfileForm from '../../Components/CustomerProfileForm';
 import { fotoMenuSrc } from '../../config/fotoMenu';
 
 const CART_KEY = 'seblak_cart';
@@ -37,6 +38,50 @@ const RASA = [
 ];
 
 const KUAH_ICONS = ['bi-cup-hot', 'bi-thermometer-sun', 'bi-bowl-hot', 'bi-fire'];
+
+const jenisInfo = (id) => JENIS_SEBLAK.find((j) => j.id === id) || JENIS_SEBLAK[0];
+const rasaInfo = (id) => RASA.find((r) => r.id === id) || RASA[0];
+const levelInfo = (level) => SPICE_LEVELS[level] || SPICE_LEVELS[0];
+
+/** Satu orang dengan racikan dan keranjangnya sendiri. */
+const orangBaru = (nama = '') => ({
+  nama: nama || '',
+  kuahId: null,
+  level: 0,
+  jenis: 'kuah',
+  rasa: 'gurih',
+  catatan: '',
+  items: {},
+});
+
+/** Normalisasi item dari localStorage maupun data edit pesanan lama. */
+function normalItems(raw, menuFlat, catatanMap) {
+  const hasil = {};
+  Object.entries(raw || {}).forEach(([id, nilai]) => {
+    const menu = menuFlat?.[id];
+    if (nilai && typeof nilai === 'object') {
+      hasil[id] = {
+        id: +id,
+        nama: nilai.nama || menu?.nama || '',
+        harga: Number(nilai.harga ?? menu?.harga ?? 0),
+        satuan: nilai.satuan || menu?.satuan || 'item',
+        qty: clampQty(nilai.qty),
+        catatan: nilai.catatan || catatanMap?.[id] || '',
+      };
+      return;
+    }
+    if (!menu || menu.habis) return;
+    hasil[id] = {
+      id: +id,
+      nama: menu.nama,
+      harga: +menu.harga,
+      satuan: menu.satuan || 'item',
+      qty: clampQty(nilai),
+      catatan: catatanMap?.[id] || '',
+    };
+  });
+  return hasil;
+}
 
 function SpiceScale({ level, onChange }) {
   return (
@@ -174,98 +219,109 @@ function MenuPhoto({ item }) {
   );
 }
 
-export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, levelMap, editData, editInvalid }) {
-  const [kuahId, setKuahId] = useState(null);
-  const [level, setLevel] = useState(0);
-  const [jenis, setJenis] = useState('kuah');
-  const [rasa, setRasa] = useState('gurih');
-  const [items, setItems] = useState({});
+export default function Menu({
+  nama, orang, needsProfile, qr, mejaList, tipe, meja,
+  kategori, kuahList, menuFlat, levelMap, editData, editInvalid,
+}) {
+  const [people, setPeople] = useState(() => (
+    (orang?.length ? orang : [nama || '']).map((nm) => orangBaru(nm))
+  ));
+  const [active, setActive] = useState(0);
   const [editKode, setEditKode] = useState(null);
   const [editCatatan, setEditCatatan] = useState('');
   const [hydrated, setHydrated] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(Boolean(needsProfile));
   const [cartOpen, setCartOpen] = useState(false);
-  const [editItemId, setEditItemId] = useState(null);
+  const [editItemKey, setEditItemKey] = useState(null);
   const [cartError, setCartError] = useState('');
 
+  // Muat keranjang sekali saat halaman dibuka. Data pelanggan dari sesi
+  // menjadi acuan jumlah orang; racikan lama dipetakan berdasarkan urutan.
   useEffect(() => {
     let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(CART_KEY) || 'null'); } catch {}
+    try { saved = JSON.parse(localStorage.getItem(CART_KEY) || 'null'); } catch { saved = null; }
 
-    if (saved) {
-      setJenis(saved.jenis || 'kuah');
-      setRasa(saved.rasa || 'gurih');
-    }
+    const namaAwal = (orang?.length ? orang : [nama || '']);
 
-    if (editData) {
+    if (editData?.orang?.length) {
+      setPeople(editData.orang.map((p) => ({
+        nama: p.nama || '',
+        kuahId: p.kuahId ?? null,
+        level: Number(p.level) || 0,
+        jenis: p.jenisSeblak || 'kuah',
+        rasa: p.rasa || 'gurih',
+        catatan: p.catatan || '',
+        items: normalItems(p.items, menuFlat, p.itemCatatan),
+      })));
       setEditKode(editData.kode);
       setEditCatatan(editData.catatan || '');
-      setKuahId(editData.kuahId ?? null);
-      setLevel(editData.level ?? 0);
-      setJenis(editData.jenisSeblak || saved?.jenis || 'kuah');
-      setRasa(editData.rasa || saved?.rasa || 'gurih');
-
-      const init = {};
-      Object.entries(editData.items || {}).forEach(([id, qty]) => {
-        const m = menuFlat[id];
-        if (m && !m.habis) {
-          init[id] = {
-            id: +id,
-            nama: m.nama,
-            harga: +m.harga,
-            satuan: m.satuan || 'item',
-            qty: clampQty(qty),
-            catatan: editData.itemCatatan?.[id] || '',
-          };
-        }
-      });
-      setItems(init);
-    } else if (saved && !saved.editKode) {
-      setKuahId(saved.kuahId ?? null);
-      setLevel(saved.level ?? 0);
-
-      const init = {};
-      Object.entries(saved.items || {}).forEach(([id, it]) => {
-        if (!it || typeof it !== 'object') return;
-        const m = menuFlat[id];
-        init[id] = {
-          id: +id,
-          nama: it.nama || m?.nama || '',
-          harga: Number(it.harga ?? m?.harga ?? 0),
-          satuan: it.satuan || m?.satuan || 'item',
-          qty: clampQty(it.qty),
-          catatan: it.catatan || '',
-        };
-      });
-      setItems(init);
+      setHydrated(true);
+      return;
     }
 
+    const savedOrang = !needsProfile && Array.isArray(saved?.orang) ? saved.orang : null;
+    const savedTunggal = !needsProfile && saved && !Array.isArray(saved.orang) ? saved : null;
+
+    const hasil = namaAwal.map((nm, i) => {
+      const sp = savedOrang?.[i];
+      if (sp) {
+        return {
+          nama: nm || sp.nama || '',
+          kuahId: sp.kuahId ?? null,
+          level: Number(sp.level) || 0,
+          jenis: sp.jenis || 'kuah',
+          rasa: sp.rasa || 'gurih',
+          catatan: sp.catatan || '',
+          items: normalItems(sp.items, menuFlat),
+        };
+      }
+      if (i === 0 && savedTunggal) {
+        return {
+          nama: nm || '',
+          kuahId: savedTunggal.kuahId ?? null,
+          level: Number(savedTunggal.level) || 0,
+          jenis: savedTunggal.jenis || 'kuah',
+          rasa: savedTunggal.rasa || 'gurih',
+          catatan: '',
+          items: normalItems(savedTunggal.items, menuFlat),
+        };
+      }
+      return orangBaru(nm);
+    });
+
+    setPeople(hasil);
+    setActive(Math.max(0, Math.min(Number(saved?.active) || 0, hasil.length - 1)));
+    if (!needsProfile && (savedOrang || savedTunggal)?.editKode) setEditKode(saved.editKode);
+    if (!needsProfile && saved?.editCatatan) setEditCatatan(saved.editCatatan);
     setHydrated(true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const kuah = kuahList.find(k => k.id === kuahId);
-  const levelInfo = SPICE_LEVELS[level] || SPICE_LEVELS[0];
-  const jenisInfo = JENIS_SEBLAK.find(j => j.id === jenis) || JENIS_SEBLAK[0];
-  const rasaInfo = RASA.find(r => r.id === rasa) || RASA[0];
-  const totals = useMemo(() => {
-    let sub = 0, count = 0;
-    Object.values(items).forEach(it => { sub += it.harga * it.qty; count += it.qty; });
-    const sur = Number((levelMap || {})[level] || 0);
-    const kuahHarga = kuah ? +kuah.harga : 0;
-    return { sub, count, sur, kuahHarga, total: sub + kuahHarga + sur };
-  }, [items, kuah, level, levelMap]);
+  // Samakan nama orang dengan data sesi setelah pelanggan menyimpan form.
+  const orangKey = JSON.stringify(orang || []);
+  useEffect(() => {
+    if (!hydrated || editData || !orang?.length) return;
+    setPeople((prev) => {
+      const sama = prev.length === orang.length && prev.every((p, i) => p.nama === orang[i]);
+      if (sama) return prev;
+      return orang.map((nm, i) => ({ ...(prev[i] || orangBaru(nm)), nama: nm }));
+    });
+    setActive((a) => Math.min(a, Math.max(0, orang.length - 1)));
+  }, [orangKey, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Simpan keranjang multi-orang ke localStorage.
   useEffect(() => {
     if (!hydrated) return;
     localStorage.setItem(CART_KEY, JSON.stringify({
-      items, kuahId, kuahNama: kuah?.nama || '', kuahHarga: kuah ? +kuah.harga : 0,
-      level, jenis, rasa, editKode, editCatatan,
+      version: 2, orang: people, editKode, editCatatan, active,
     }));
-  }, [hydrated, items, kuahId, kuah, level, jenis, rasa, editKode, editCatatan]);
+  }, [hydrated, people, editKode, editCatatan, active]);
 
   // Tutup editor item otomatis bila item dihapus dari keranjang.
   useEffect(() => {
-    if (editItemId !== null && !items[editItemId]) setEditItemId(null);
-  }, [items, editItemId]);
+    if (!editItemKey) return;
+    const [idx, id] = editItemKey.split(':');
+    if (!people[+idx]?.items?.[id]) setEditItemKey(null);
+  }, [people, editItemKey]);
 
   useEffect(() => {
     if (!cartOpen) return undefined;
@@ -279,54 +335,107 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
     };
   }, [cartOpen]);
 
-  const add = (m) => {
+  const current = people[active] || people[0] || orangBaru();
+  const kuah = kuahList.find((k) => k.id === current.kuahId);
+  const aktifJenis = jenisInfo(current.jenis);
+  const aktifRasa = rasaInfo(current.rasa);
+  const aktifLevel = levelInfo(current.level);
+
+  const totalsPerOrang = useMemo(() => people.map((p) => {
+    let sub = 0;
+    let count = 0;
+    Object.values(p.items || {}).forEach((it) => { sub += it.harga * it.qty; count += it.qty; });
+    const pKuah = kuahList.find((k) => k.id === p.kuahId);
+    const sur = Number((levelMap || {})[p.level] || 0);
+    const kuahHarga = pKuah ? +pKuah.harga : 0;
+    return { sub, count, sur, kuahHarga, total: sub + kuahHarga + sur };
+  }), [people, kuahList, levelMap]);
+
+  const totals = useMemo(() => totalsPerOrang.reduce((acc, t) => ({
+    sub: acc.sub + t.sub,
+    count: acc.count + t.count,
+    sur: acc.sur + t.sur,
+    kuahHarga: acc.kuahHarga + t.kuahHarga,
+    total: acc.total + t.total,
+  }), { sub: 0, count: 0, sur: 0, kuahHarga: 0, total: 0 }), [totalsPerOrang]);
+
+  const ubahOrang = (index, patch) => {
+    setPeople((prev) => prev.map((p, i) => (i === index ? { ...p, ...patch } : p)));
+  };
+
+  const tambahItem = (index, m) => {
     if (m.habis) return;
     setCartError('');
-    setItems(prev => ({
-      ...prev,
-      [m.id]: {
-        id: m.id,
-        nama: m.nama,
-        harga: +m.harga,
-        satuan: m.satuan || 'item',
-        qty: Math.min(99, (prev[m.id]?.qty || 0) + 1),
-        catatan: prev[m.id]?.catatan || '',
-      },
+    setPeople((prev) => prev.map((p, i) => {
+      if (i !== index) return p;
+      return {
+        ...p,
+        items: {
+          ...p.items,
+          [m.id]: {
+            id: m.id,
+            nama: m.nama,
+            harga: +m.harga,
+            satuan: m.satuan || 'item',
+            qty: Math.min(99, (p.items[m.id]?.qty || 0) + 1),
+            catatan: p.items[m.id]?.catatan || '',
+          },
+        },
+      };
     }));
   };
 
-  const sub = (id) => setItems(prev => {
-    const it = prev[id];
-    if (!it) return prev;
-    const next = { ...prev };
-    if (it.qty <= 1) delete next[id]; else next[id] = { ...it, qty: it.qty - 1 };
-    return next;
-  });
+  const ubahQty = (index, id, delta) => {
+    setPeople((prev) => prev.map((p, i) => {
+      if (i !== index) return p;
+      const it = p.items[id];
+      if (!it) return p;
+      const items = { ...p.items };
+      const qty = it.qty + delta;
+      if (qty <= 0) delete items[id];
+      else items[id] = { ...it, qty: Math.min(99, qty) };
+      return { ...p, items };
+    }));
+  };
 
-  const removeItem = (id) => setItems(prev => {
-    const next = { ...prev };
-    delete next[id];
-    return next;
-  });
+  const hapusItem = (index, id) => {
+    setPeople((prev) => prev.map((p, i) => {
+      if (i !== index) return p;
+      const items = { ...p.items };
+      delete items[id];
+      return { ...p, items };
+    }));
+  };
 
-  const setItemNote = (id, catatan) => setItems(prev => {
-    if (!prev[id]) return prev;
-    return { ...prev, [id]: { ...prev[id], catatan } };
-  });
+  const catatanItem = (index, id, catatan) => {
+    setPeople((prev) => prev.map((p, i) => {
+      if (i !== index || !p.items[id]) return p;
+      return { ...p, items: { ...p.items, [id]: { ...p.items[id], catatan } } };
+    }));
+  };
 
-  const openCart = () => {
-    setEditItemId(null);
+  const bukaKeranjang = () => {
+    setEditItemKey(null);
     setCartOpen(true);
   };
 
   const checkout = () => {
-    if (!totals.count) {
+    if (!people.length || !totals.count) {
       setCartError('Keranjang masih kosong. Pilih minimal satu bahan.');
       setCartOpen(true);
       return;
     }
-    if (!kuahId) {
-      setCartError('Pilih jenis kuah terlebih dahulu.');
+    if (people.some((p) => !p.nama.trim())) {
+      setCartError('Lengkapi nama semua orang terlebih dahulu.');
+      setProfileOpen(true);
+      return;
+    }
+    const belum = people.findIndex((p, i) => totalsPerOrang[i].count === 0 || !p.kuahId);
+    if (belum !== -1) {
+      const p = people[belum];
+      const alasan = totalsPerOrang[belum].count === 0 ? 'belum memilih bahan' : 'belum memilih kuah';
+      setCartError(`${p.nama || `Orang ${belum + 1}`} ${alasan}.`);
+      setActive(belum);
       setCartOpen(true);
       return;
     }
@@ -334,10 +443,14 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
     router.visit('/checkout');
   };
 
-  const cartItems = useMemo(
-    () => Object.values(items).sort((a, b) => a.id - b.id),
-    [items],
-  );
+  const tutupProfil = () => {
+    setProfileOpen(false);
+    setCartError('');
+  };
+
+  const tampilNama = people.length > 1
+    ? `${people[0]?.nama || 'Pemesan'} +${people.length - 1}`
+    : (people[0]?.nama || nama || 'Pemesan');
 
   return (
     <AppLayout>
@@ -348,8 +461,9 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
           <h2 className="fw-bold mb-1">{editData ? 'Ubah Pesanan' : 'Pilih Bahan Seblak'}</h2>
           <div className="menu-customer-line d-flex flex-wrap align-items-center gap-2">
             <span className="menu-customer-chip">
-              <span className="menu-avatar">{(nama || '?').charAt(0).toUpperCase()}</span>
-              <span className="text-truncate">{nama}</span>
+              <span className="menu-avatar">{(tampilNama || '?').charAt(0).toUpperCase()}</span>
+              <span className="text-truncate">{tampilNama}</span>
+              {people.length > 1 && <span className="menu-person-count">{people.length} orang</span>}
             </span>
             <span className="menu-mode-chip">
               <i className={`bi ${tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'}`}></i>
@@ -362,29 +476,63 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
             )}
           </div>
         </div>
-        <Link href={editData ? `/sukses/${editData.kode}` : '/'} className="btn btn-outline-brand btn-sm menu-edit-btn">
-          <i className={`bi ${editData ? 'bi-x-lg' : 'bi-pencil-square'} me-1`}></i>
-          {editData ? 'Batal' : 'Ubah Data'}
-        </Link>
+        <div className="d-flex flex-wrap gap-2">
+          <button type="button" className="btn btn-outline-brand btn-sm menu-edit-btn" onClick={() => { setProfileOpen(true); setCartError(''); }}>
+            <i className="bi bi-people me-1"></i>Ubah Data / Orang
+          </button>
+          {editData && (
+            <Link href={`/sukses/${editData.kode}`} className="btn btn-outline-secondary btn-sm menu-edit-btn">
+              <i className="bi bi-x-lg me-1"></i>Batal
+            </Link>
+          )}
+        </div>
       </div>
 
       {editInvalid && <div className="alert alert-warning">Pesanan tidak dapat diubah (mungkin sudah diproses kasir).</div>}
       {editData && <div className="alert alert-info">Mengubah pesanan <strong>{editData.kode}</strong>. Simpan perubahan saat checkout.</div>}
 
+      {people.length > 0 && (
+        <div className="person-switcher mb-3">
+          <div className="person-switcher-label">
+            <i className="bi bi-people-fill"></i> Pesanan untuk:
+          </div>
+          <div className="person-tabs" role="tablist" aria-label="Pilih orang yang sedang meracik">
+            {people.map((p, i) => (
+              <button
+                type="button"
+                key={i}
+                role="tab"
+                aria-selected={active === i}
+                className={`person-tab${active === i ? ' is-active' : ''}${totalsPerOrang[i]?.count ? '' : ' is-empty'}`}
+                onClick={() => setActive(i)}
+              >
+                <span className="person-tab-name">
+                  <span className="menu-avatar">{((p.nama || '?').charAt(0)).toUpperCase()}</span>
+                  {p.nama || `Orang ${i + 1}`}
+                </span>
+                <span className="person-tab-meta">
+                  {totalsPerOrang[i]?.count || 0} item · {rp(totalsPerOrang[i]?.total || 0)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="card card-soft menu-options-card mb-3">
         <div className="card-body">
           <div className="menu-options-head">
             <div>
-              <h5 className="fw-bold mb-0">Jenis Kuah</h5>
-              <div className="small text-secondary">Pilih kuah, tekstur, dan rasa racikanmu.</div>
+              <h5 className="fw-bold mb-0">Racikan {current.nama || `Orang ${active + 1}`}</h5>
+              <div className="small text-secondary">Pilih kuah, tekstur, dan rasa racikan orang ini.</div>
             </div>
             <span className="menu-live-summary" aria-live="polite">
               <i className="bi bi-sliders2"></i>
-              <span>{jenisInfo.nama}</span>
+              <span>{aktifJenis.nama}</span>
               <span className="menu-live-dot" />
-              <span>{rasaInfo.nama}</span>
+              <span>{aktifRasa.nama}</span>
               <span className="menu-live-dot" />
-              <span>L{level}</span>
+              <span>L{current.level}</span>
             </span>
           </div>
 
@@ -393,9 +541,9 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
               <div className="col-6 col-md-3" key={k.id}>
                 <button
                   type="button"
-                  className={`menu-sauce-card${kuahId === k.id ? ' is-selected' : ''}`}
-                  onClick={() => setKuahId(k.id)}
-                  aria-pressed={kuahId === k.id}
+                  className={`menu-sauce-card${current.kuahId === k.id ? ' is-selected' : ''}`}
+                  onClick={() => { ubahOrang(active, { kuahId: k.id }); setCartError(''); }}
+                  aria-pressed={current.kuahId === k.id}
                   data-kuah-id={k.id}
                 >
                   <span className="menu-sauce-icon"><i className={`bi ${KUAH_ICONS[idx % KUAH_ICONS.length]}`}></i></span>
@@ -417,13 +565,13 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
               <div className="menu-option-hint">Tekstur kuah</div>
             </div>
             <div className="row g-2">
-              {JENIS_SEBLAK.map(j => (
+              {JENIS_SEBLAK.map((j) => (
                 <div className="col-6" key={j.id}>
                   <button
                     type="button"
-                    className={`menu-type-card${jenis === j.id ? ' is-selected' : ''}`}
-                    onClick={() => setJenis(j.id)}
-                    aria-pressed={jenis === j.id}
+                    className={`menu-type-card${current.jenis === j.id ? ' is-selected' : ''}`}
+                    onClick={() => ubahOrang(active, { jenis: j.id })}
+                    aria-pressed={current.jenis === j.id}
                     data-jenis={j.id}
                   >
                     <span className="menu-type-icon"><i className={`bi ${j.icon}`}></i></span>
@@ -443,13 +591,13 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
               <div className="menu-option-hint">Pilih satu rasa utama</div>
             </div>
             <div className="menu-rasa-grid" role="group" aria-label="Pilih rasa seblak">
-              {RASA.map(r => (
+              {RASA.map((r) => (
                 <button
                   type="button"
                   key={r.id}
-                  className={`menu-rasa-chip${rasa === r.id ? ' is-selected' : ''}`}
-                  onClick={() => setRasa(r.id)}
-                  aria-pressed={rasa === r.id}
+                  className={`menu-rasa-chip${current.rasa === r.id ? ' is-selected' : ''}`}
+                  onClick={() => ubahOrang(active, { rasa: r.id })}
+                  aria-pressed={current.rasa === r.id}
                   data-rasa={r.id}
                 >
                   <i className={`bi ${r.icon}`}></i>{r.nama}
@@ -463,10 +611,10 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
           <div className="menu-level-block">
             <div className="menu-level-head">
               <label className="menu-level-title" htmlFor="menu-level">
-                Tingkat Pedas: Level {level} <span>({levelInfo.label})</span>
+                Tingkat Pedas: Level {current.level} <span>({aktifLevel.label})</span>
               </label>
-              <span className="spice-pill" data-level={level} style={{ background: levelInfo.color, color: level >= 4 ? '#fff' : '#450a0a' }}>
-                <i className="bi bi-fire"></i>{levelInfo.label}
+              <span className="spice-pill" data-level={current.level} style={{ background: aktifLevel.color, color: current.level >= 4 ? '#fff' : '#450a0a' }}>
+                <i className="bi bi-fire"></i>{aktifLevel.label}
               </span>
             </div>
             <input
@@ -476,11 +624,11 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
               min="0"
               max="5"
               step="1"
-              value={level}
-              onChange={e => setLevel(+e.target.value)}
-              aria-valuetext={`Level ${level} ${levelInfo.label}`}
+              value={current.level}
+              onChange={(e) => ubahOrang(active, { level: +e.target.value })}
+              aria-valuetext={`Level ${current.level} ${aktifLevel.label}`}
             />
-            <SpiceScale level={level} onChange={setLevel} />
+            <SpiceScale level={current.level} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
           </div>
         </div>
       </div>
@@ -488,7 +636,7 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
       <CategoryNav kategori={kategori} />
       <div id="menu-kategori-mulai" className="menu-cat-anchor" aria-hidden="true" />
 
-      {kategori.map(k => (
+      {kategori.map((k) => (
         <section className="menu-cat-section mb-4" id={`kategori-${k.id}`} data-kategori-id={k.id} key={k.id}>
           <div className="menu-section-head">
             <div className="d-flex align-items-center gap-2">
@@ -498,7 +646,7 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
             <span className="menu-count-chip">{k.items.length} pilihan</span>
           </div>
           <div className="row g-3">
-            {k.items.map(m => (
+            {k.items.map((m) => (
               <div className="col-12 col-sm-6 col-lg-4" key={m.id}>
                 <div className={`card menu-card menu-item-card border-0 h-100 ${m.habis ? 'opacity-75' : ''}`} data-menu-id={m.id}>
                   <MenuPhoto item={m} />
@@ -515,9 +663,9 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
                       <small className="text-secondary">per {m.satuan || 'item'}</small>
                       {!m.habis ? (
                         <div className="input-group input-group-sm menu-qty">
-                          <button className="btn btn-outline-danger" type="button" onClick={() => sub(m.id)} aria-label={`Kurangi ${m.nama}`}>−</button>
-                          <span className="input-group-text bg-white justify-content-center" style={{ minWidth: 40 }}>{items[m.id]?.qty || 0}</span>
-                          <button className="btn btn-brand" type="button" onClick={() => add(m)} aria-label={`Tambah ${m.nama}`}>+</button>
+                          <button className="btn btn-outline-danger" type="button" onClick={() => ubahQty(active, m.id, -1)} aria-label={`Kurangi ${m.nama}`}>−</button>
+                          <span className="input-group-text bg-white justify-content-center" style={{ minWidth: 40 }}>{current.items?.[m.id]?.qty || 0}</span>
+                          <button className="btn btn-brand" type="button" onClick={() => tambahItem(active, m)} aria-label={`Tambah ${m.nama}`}>+</button>
                         </div>
                       ) : <span className="small text-danger fw-semibold">Tidak tersedia</span>}
                     </div>
@@ -532,11 +680,14 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
       <div className="menu-page-end" />
       <div className="fixed-bottom cart-bottom-bar py-2">
         <div className="container d-flex gap-2 align-items-center">
-          <button type="button" className="cart-summary flex-grow-1" onClick={openCart} aria-label="Buka detail keranjang">
-            <div className="small cart-bar-label"><i className="bi bi-basket2 me-1"></i>Keranjang <strong className="text-white">{totals.count}</strong> item</div>
+          <button type="button" className="cart-summary flex-grow-1" onClick={bukaKeranjang} aria-label="Buka detail keranjang">
+            <div className="small cart-bar-label">
+              <i className="bi bi-basket2 me-1"></i>Keranjang <strong className="text-white">{totals.count}</strong> item
+              {people.length > 1 && <span className="cart-bar-person"> · {people.length} orang</span>}
+            </div>
             <div className="fw-bold fs-5">{rp(totals.total)}</div>
           </button>
-          <button type="button" className="btn btn-outline-light d-inline-flex align-items-center gap-1" onClick={openCart}>
+          <button type="button" className="btn btn-outline-light d-inline-flex align-items-center gap-1" onClick={bukaKeranjang}>
             <i className="bi bi-cart3"></i>
             <span className="d-none d-sm-inline">Keranjang</span>
           </button>
@@ -551,7 +702,9 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
             <div className="cart-drawer-header d-flex justify-content-between align-items-center">
               <div>
                 <h5 className="fw-bold mb-0">Keranjang Pesanan</h5>
-                <div className="small text-secondary">{totals.count} item · {rp(totals.total)}</div>
+                <div className="small text-secondary">
+                  {totals.count} item · {people.length} orang · {rp(totals.total)}
+                </div>
               </div>
               <button type="button" className="btn btn-sm btn-light border" onClick={() => setCartOpen(false)} aria-label="Tutup keranjang">
                 <i className="bi bi-x-lg"></i>
@@ -560,17 +713,22 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
 
             <div className="cart-drawer-body">
               <div className="cart-option-box mb-3">
-                <h6 className="fw-bold mb-2">Opsi Pesanan</h6>
+                <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                  <h6 className="fw-bold mb-0">Racikan {current.nama || `Orang ${active + 1}`}</h6>
+                  <span className={`badge text-bg-light border ${current.kuahId ? 'text-success' : 'text-danger'}`}>
+                    {current.kuahId ? 'Kuah dipilih' : 'Kuah belum dipilih'}
+                  </span>
+                </div>
                 <div className="row g-2 mb-3">
                   <div className="col-6">
                     <label className="form-label small fw-semibold mb-1" htmlFor="cart-jenis">Jenis Seblak</label>
                     <select
                       id="cart-jenis"
                       className="form-select form-select-sm"
-                      value={jenis}
-                      onChange={e => setJenis(e.target.value)}
+                      value={current.jenis}
+                      onChange={(e) => ubahOrang(active, { jenis: e.target.value })}
                     >
-                      {JENIS_SEBLAK.map(j => <option key={j.id} value={j.id}>{j.nama}</option>)}
+                      {JENIS_SEBLAK.map((j) => <option key={j.id} value={j.id}>{j.nama}</option>)}
                     </select>
                   </div>
                   <div className="col-6">
@@ -578,10 +736,10 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
                     <select
                       id="cart-rasa"
                       className="form-select form-select-sm"
-                      value={rasa}
-                      onChange={e => setRasa(e.target.value)}
+                      value={current.rasa}
+                      onChange={(e) => ubahOrang(active, { rasa: e.target.value })}
                     >
-                      {RASA.map(r => <option key={r.id} value={r.id}>{r.nama}</option>)}
+                      {RASA.map((r) => <option key={r.id} value={r.id}>{r.nama}</option>)}
                     </select>
                   </div>
                 </div>
@@ -589,25 +747,25 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
                 <select
                   id="cart-kuah"
                   className="form-select form-select-sm mb-3"
-                  value={kuahId ?? ''}
-                  onChange={e => { setKuahId(e.target.value ? +e.target.value : null); setCartError(''); }}
+                  value={current.kuahId ?? ''}
+                  onChange={(e) => { ubahOrang(active, { kuahId: e.target.value ? +e.target.value : null }); setCartError(''); }}
                 >
                   <option value="">Pilih kuah…</option>
-                  {kuahList.map(k => (
+                  {kuahList.map((k) => (
                     <option key={k.id} value={k.id}>{k.nama} {k.harga > 0 ? `(+${rp(k.harga)})` : '(Gratis)'}</option>
                   ))}
                 </select>
 
                 <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
                   <label className="form-label small fw-semibold mb-0" htmlFor="cart-level">
-                    Tingkat Pedas: Level {level} <span className="text-secondary">({levelInfo.label})</span>
+                    Tingkat Pedas: Level {current.level} <span className="text-secondary">({aktifLevel.label})</span>
                   </label>
-                  <span className="spice-pill" data-level={level} style={{ background: levelInfo.color, color: level >= 4 ? '#fff' : '#450a0a' }}>
-                    <i className="bi bi-fire"></i>{levelInfo.label}
+                  <span className="spice-pill" data-level={current.level} style={{ background: aktifLevel.color, color: current.level >= 4 ? '#fff' : '#450a0a' }}>
+                    <i className="bi bi-fire"></i>{aktifLevel.label}
                   </span>
                 </div>
-                <input id="cart-level" type="range" className="form-range spice-range" min="0" max="5" step="1" value={level} onChange={e => setLevel(+e.target.value)} />
-                <SpiceScale level={level} onChange={setLevel} />
+                <input id="cart-level" type="range" className="form-range spice-range" min="0" max="5" step="1" value={current.level} onChange={(e) => ubahOrang(active, { level: +e.target.value })} />
+                <SpiceScale level={current.level} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
 
                 <label className="form-label small fw-semibold mb-1" htmlFor="cart-note">Catatan Pesanan</label>
                 <input
@@ -616,92 +774,123 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
                   value={editCatatan}
                   maxLength={255}
                   placeholder="Contoh: jangan pakai bawang"
-                  onChange={e => setEditCatatan(e.target.value)}
+                  onChange={(e) => setEditCatatan(e.target.value)}
                 />
               </div>
 
               <div className="d-flex justify-content-between align-items-center mb-2">
-                <h6 className="fw-bold mb-0">Item Pesanan</h6>
-                <span className="badge text-bg-light border text-secondary">{cartItems.length} jenis</span>
+                <h6 className="fw-bold mb-0">Rincian per Orang</h6>
+                <span className="badge text-bg-light border text-secondary">{people.length} orang · {totals.count} item</span>
               </div>
 
-              {cartItems.length === 0 ? (
+              {totals.count === 0 ? (
                 <div className="text-center text-secondary py-5">
                   <i className="bi bi-cart-x display-6 d-block mb-2"></i>
                   <div className="fw-semibold text-dark">Keranjang masih kosong</div>
                   <div className="small">Tambahkan bahan seblak dari daftar menu.</div>
                   <button type="button" className="btn btn-outline-secondary btn-sm mt-3" onClick={() => setCartOpen(false)}>Pilih Menu</button>
                 </div>
-              ) : cartItems.map(it => (
-                <div className="cart-item" key={it.id}>
-                  <div className="d-flex justify-content-between gap-2">
-                    <div className="cart-item-info">
-                      <div className="fw-semibold text-break">{it.nama}</div>
-                      <div className="small text-secondary">{rp(it.harga)} / {it.satuan || 'item'}</div>
-                      {it.catatan && (
-                        <div className="small text-brand mt-1"><i className="bi bi-chat-left-text me-1"></i>{it.catatan}</div>
-                      )}
+              ) : people.map((p, index) => {
+                const t = totalsPerOrang[index];
+                const pKuah = kuahList.find((k) => k.id === p.kuahId);
+                const pLevel = levelInfo(p.level);
+                const itemList = Object.values(p.items || {}).sort((a, b) => a.id - b.id);
+                return (
+                  <div className={`cart-person-group${index === active ? ' is-active' : ''}`} key={index}>
+                    <div className="cart-person-head">
+                      <button type="button" className="cart-person-name" onClick={() => setActive(index)}>
+                        <span className="menu-avatar">{((p.nama || '?').charAt(0)).toUpperCase()}</span>
+                        <span>
+                          {p.nama || `Orang ${index + 1}`}
+                          <small>Racikan {index + 1}</small>
+                        </span>
+                      </button>
+                      <span className="cart-person-total">{rp(t.total)}</span>
                     </div>
-                    <div className="text-end">
-                      <div className="input-group input-group-sm justify-content-end" style={{ width: 118 }}>
-                        <button className="btn btn-outline-danger" type="button" onClick={() => sub(it.id)} aria-label={`Kurangi ${it.nama}`}>−</button>
-                        <span className="input-group-text bg-white justify-content-center" style={{ minWidth: 36 }}>{it.qty}</span>
-                        <button className="btn btn-brand" type="button" onClick={() => add(it)} aria-label={`Tambah ${it.nama}`}>+</button>
-                      </div>
-                      <div className="fw-bold mt-1">{rp(it.harga * it.qty)}</div>
+                    <div className="cart-person-meta">
+                      <span>{jenisInfo(p.jenis).nama}</span>
+                      <span>{pKuah?.nama || 'Kuah belum dipilih'}</span>
+                      <span>{rasaInfo(p.rasa).nama}</span>
+                      <span>L{p.level} · {pLevel.short}</span>
+                    </div>
+
+                    {itemList.length === 0 ? (
+                      <div className="small text-secondary fst-italic">Belum ada bahan untuk orang ini.</div>
+                    ) : itemList.map((it) => {
+                      const kunci = `${index}:${it.id}`;
+                      return (
+                        <div className="cart-item" key={it.id}>
+                          <div className="d-flex justify-content-between gap-2">
+                            <div className="cart-item-info">
+                              <div className="fw-semibold text-break">{it.nama}</div>
+                              <div className="small text-secondary">{rp(it.harga)} / {it.satuan || 'item'}</div>
+                              {it.catatan && (
+                                <div className="small text-brand mt-1"><i className="bi bi-chat-left-text me-1"></i>{it.catatan}</div>
+                              )}
+                            </div>
+                            <div className="text-end">
+                              <div className="input-group input-group-sm justify-content-end" style={{ width: 118 }}>
+                                <button className="btn btn-outline-danger" type="button" onClick={() => ubahQty(index, it.id, -1)} aria-label={`Kurangi ${it.nama}`}>−</button>
+                                <span className="input-group-text bg-white justify-content-center" style={{ minWidth: 36 }}>{it.qty}</span>
+                                <button className="btn btn-brand" type="button" onClick={() => tambahItem(index, { ...it, habis: false })} aria-label={`Tambah ${it.nama}`}>+</button>
+                              </div>
+                              <div className="fw-bold mt-1">{rp(it.harga * it.qty)}</div>
+                            </div>
+                          </div>
+
+                          <div className="d-flex justify-content-between align-items-center mt-2">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-link text-secondary p-0 text-decoration-none"
+                              onClick={() => setEditItemKey(editItemKey === kunci ? null : kunci)}
+                            >
+                              <i className="bi bi-pencil-square me-1"></i>{editItemKey === kunci ? 'Tutup' : 'Edit item'}
+                            </button>
+                            <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => hapusItem(index, it.id)}>
+                              <i className="bi bi-trash me-1"></i>Hapus
+                            </button>
+                          </div>
+
+                          {editItemKey === kunci && (
+                            <div className="mt-2 pt-2 border-top">
+                              <label className="form-label small fw-semibold mb-1" htmlFor={`item-note-${kunci}`}>Catatan item (opsional)</label>
+                              <input
+                                id={`item-note-${kunci}`}
+                                className="form-control form-control-sm"
+                                value={it.catatan || ''}
+                                maxLength={100}
+                                placeholder="Contoh: tanpa sawi, kuah dipisah"
+                                onChange={(e) => catatanItem(index, it.id, e.target.value)}
+                              />
+                              <div className="small text-secondary mt-1">
+                                Kuah &amp; level pedas berlaku untuk racikan {p.nama || `Orang ${index + 1}`} dan dapat diubah di bagian Racikan.
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    <div className="cart-person-sub">
+                      <span>Subtotal {t.count} item</span>
+                      <strong>{rp(t.sub)}</strong>
                     </div>
                   </div>
-
-                  <div className="d-flex justify-content-between align-items-center mt-2">
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-link text-secondary p-0 text-decoration-none"
-                      onClick={() => setEditItemId(editItemId === it.id ? null : it.id)}
-                    >
-                      <i className="bi bi-pencil-square me-1"></i>{editItemId === it.id ? 'Tutup' : 'Edit item'}
-                    </button>
-                    <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => removeItem(it.id)}>
-                      <i className="bi bi-trash me-1"></i>Hapus
-                    </button>
-                  </div>
-
-                  {editItemId === it.id && (
-                    <div className="mt-2 pt-2 border-top">
-                      <label className="form-label small fw-semibold mb-1" htmlFor={`item-note-${it.id}`}>Catatan item (opsional)</label>
-                      <input
-                        id={`item-note-${it.id}`}
-                        className="form-control form-control-sm"
-                        value={it.catatan || ''}
-                        maxLength={100}
-                        placeholder="Contoh: tanpa sawi, kuah dipisah"
-                        onChange={e => setItemNote(it.id, e.target.value)}
-                      />
-                      <div className="small text-secondary mt-1">
-                        Kuah &amp; level pedas berlaku untuk seluruh pesanan dan dapat diubah di bagian Opsi Pesanan.
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="cart-drawer-footer">
               {cartError && <div className="alert alert-warning py-2 small mb-2">{cartError}</div>}
-              <div className="d-flex justify-content-between small text-secondary"><span>Subtotal item</span><span>{rp(totals.sub)}</span></div>
-              {kuah && (
-                <div className="d-flex justify-content-between small text-secondary">
-                  <span>Kuah {kuah.nama}</span>
-                  <span>{totals.kuahHarga > 0 ? rp(totals.kuahHarga) : 'Gratis'}</span>
-                </div>
+              <div className="d-flex justify-content-between small text-secondary"><span>Subtotal item ({totals.count})</span><span>{rp(totals.sub)}</span></div>
+              {totals.kuahHarga > 0 && (
+                <div className="d-flex justify-content-between small text-secondary"><span>Total kuah</span><span>{rp(totals.kuahHarga)}</span></div>
               )}
               {totals.sur > 0 && (
-                <div className="d-flex justify-content-between small text-secondary">
-                  <span>Biaya Tambahan Level {level}</span>
-                  <span>{rp(totals.sur)}</span>
-                </div>
+                <div className="d-flex justify-content-between small text-secondary"><span>Biaya tambahan level</span><span>{rp(totals.sur)}</span></div>
               )}
               <div className="d-flex justify-content-between fs-5 mt-2 mb-3">
-                <span className="fw-semibold">Total</span>
+                <span className="fw-semibold">Total keseluruhan</span>
                 <strong className="text-brand">{rp(totals.total)}</strong>
               </div>
               <button type="button" className="btn btn-brand btn-lg w-100" onClick={checkout} disabled={!totals.count}>
@@ -710,6 +899,26 @@ export default function Menu({ nama, tipe, meja, kategori, kuahList, menuFlat, l
               <div className="small text-secondary text-center mt-2">Pembayaran tunai dilakukan di kasir.</div>
             </div>
           </aside>
+        </>
+      )}
+
+      {profileOpen && (
+        <>
+          <div className="profile-backdrop" onClick={needsProfile ? undefined : tutupProfil} />
+          <div className="profile-modal-wrap">
+            <div className="card card-soft profile-modal-card">
+              <div className="card-body p-4">
+                <CustomerProfileForm
+                  mejaList={mejaList}
+                  initial={{ nama: people[0]?.nama || nama, orang: people.map((p) => p.nama), tipe, meja }}
+                  scan={{ qr, tipe, meja }}
+                  submitLabel="Simpan & Pilih Menu"
+                  onCancel={needsProfile ? null : tutupProfil}
+                  onSaved={tutupProfil}
+                />
+              </div>
+            </div>
+          </div>
         </>
       )}
     </AppLayout>

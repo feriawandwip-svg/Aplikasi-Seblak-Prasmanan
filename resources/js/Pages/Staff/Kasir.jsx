@@ -49,34 +49,67 @@ const statusRank = (o) => {
   return 2;
 };
 
+/** Daftar racikan per orang; pesanan lama (tanpa tabel racikan) tetap tampil. */
+const racikanDari = (o) => {
+  if (Array.isArray(o.racikan) && o.racikan.length) return o.racikan;
+  return [{
+    id: `lama-${o.id}`,
+    nama_orang: o.nama_pelanggan,
+    jenis_seblak: o.jenis_seblak,
+    kuah: o.kuah,
+    level: o.level,
+    rasa: o.rasa,
+    harga_subtotal: o.harga_subtotal,
+    harga_kuah: o.harga_kuah,
+    surcharge_level: o.surcharge_level,
+    tot_harga: o.tot_harga,
+    catatan: null,
+    details: o.details || [],
+  }];
+};
+
 function printStruk(o) {
-  const items = (o.details || []).map((d) => `
-    <tr>
-      <td>${d.nama_barang} x${d.qty}${d.catatan ? `<div style="color:#b23c17;font-size:11px">${d.catatan}</div>` : ''}</td>
-      <td style="text-align:right">${rp(d.subtotal)}</td>
-    </tr>`).join('');
+  const daftar = racikanDari(o);
+  const racikanHtml = daftar.map((r, i) => `
+    <div class="person">
+      <div class="person-head"><strong>${i + 1}. ${r.nama_orang || '-'}</strong><span>${rp(r.tot_harga)}</span></div>
+      <div class="person-meta">${jenisLabel(r.jenis_seblak)} / ${r.kuah?.nama || '-'} / ${rasaLabel(r.rasa)} / L${r.level} ${levelLabel(r.level)}</div>
+      <table>
+        ${(r.details || []).map((d) => `
+          <tr>
+            <td>${d.nama_barang} x${d.qty}${d.catatan ? `<div style="color:#b23c17;font-size:11px">${d.catatan}</div>` : ''}</td>
+            <td style="text-align:right">${rp(d.subtotal)}</td>
+          </tr>`).join('')}
+        <tr><td>Kuah</td><td style="text-align:right">${Number(r.harga_kuah) > 0 ? rp(r.harga_kuah) : 'Gratis'}</td></tr>
+        ${Number(r.surcharge_level) > 0 ? `<tr><td>Biaya Level ${r.level}</td><td style="text-align:right">${rp(r.surcharge_level)}</td></tr>` : ''}
+        <tr class="tot"><td>Total racikan</td><td style="text-align:right">${rp(r.tot_harga)}</td></tr>
+      </table>
+      ${r.catatan ? `<div style="font-size:12px">Catatan racikan: ${r.catatan}</div>` : ''}
+    </div>`).join('');
+
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Struk ${o.kode}</title>
-  <style>body{font-family:Arial,sans-serif;padding:16px;color:#111} .wrap{max-width:320px;margin:0 auto} h2{margin:0;text-align:center} .muted{color:#666;font-size:12px;text-align:center} table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px} td{padding:4px 0;border-bottom:1px dashed #ddd} .tot td{font-weight:bold;border-bottom:none} .center{text-align:center;font-size:12px;color:#666;margin-top:12px}</style>
+  <style>body{font-family:Arial,sans-serif;padding:16px;color:#111} .wrap{max-width:340px;margin:0 auto} h2{margin:0;text-align:center} .muted{color:#666;font-size:12px;text-align:center} table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px} td{padding:4px 0;border-bottom:1px dashed #ddd} .tot td{font-weight:bold;border-bottom:none} .center{text-align:center;font-size:12px;color:#666;margin-top:12px} .person{margin-top:10px;border-top:1px solid #ddd;padding-top:8px} .person-head{display:flex;justify-content:space-between;gap:8px;font-size:13px} .person-meta{color:#666;font-size:11px;margin:2px 0 4px}</style>
   </head><body><div class="wrap">
     <h2>Seblak Prasmanan</h2><div class="muted">Struk Pembayaran</div><hr/>
     <div style="font-size:13px">
       <div><strong>Kode:</strong> ${o.kode}</div>
       <div><strong>Nama:</strong> ${o.nama_pelanggan}</div>
+      <div><strong>Jumlah Orang:</strong> ${Number(o.jumlah_orang) || daftar.length}</div>
       <div><strong>Tipe:</strong> ${labelTipePesanan(o)}</div>
-      <div><strong>Racikan:</strong> ${jenisLabel(o.jenis_seblak)} / ${o.kuah?.nama || '-'} / ${rasaLabel(o.rasa)}</div>
-      <div><strong>Level:</strong> ${o.level} - ${levelLabel(o.level)}</div>
       <div><strong>Waktu:</strong> ${fmtDateTime(o.dibuat_pada)}</div>
       <div><strong>Status:</strong> ${labelStatusPembayaran(o.status_pembayaran)} / ${labelStatusPesanan(o.status_pesanan)}</div>
     </div>
-    <table>${items}
-      <tr><td>Kuah</td><td style="text-align:right">${Number(o.harga_kuah) > 0 ? rp(o.harga_kuah) : 'Gratis'}</td></tr>
-      ${Number(o.surcharge_level) > 0 ? `<tr><td>Biaya Tambahan Level ${o.level}</td><td style="text-align:right">${rp(o.surcharge_level)}</td></tr>` : ''}
-      <tr class="tot"><td>Total</td><td style="text-align:right">${rp(o.tot_harga)}</td></tr>
+    ${racikanHtml}
+    <table>
+      <tr><td>Subtotal semua item</td><td style="text-align:right">${rp(o.harga_subtotal)}</td></tr>
+      <tr><td>Total kuah</td><td style="text-align:right">${Number(o.harga_kuah) > 0 ? rp(o.harga_kuah) : 'Gratis'}</td></tr>
+      ${Number(o.surcharge_level) > 0 ? `<tr><td>Biaya Tambahan Level</td><td style="text-align:right">${rp(o.surcharge_level)}</td></tr>` : ''}
+      <tr class="tot"><td>Total Keseluruhan</td><td style="text-align:right">${rp(o.tot_harga)}</td></tr>
     </table>
     ${o.catatan ? `<div style="font-size:12px">Catatan: ${o.catatan}</div>` : ''}
     <div class="center">Terima kasih!</div>
   </div><script>window.onload=()=>{window.print();}</script></body></html>`;
-  const w = window.open('', '_blank', 'width=420,height=640');
+  const w = window.open('', '_blank', 'width=420,height=680');
   if (!w) return;
   w.document.write(html);
   w.document.close();
@@ -84,7 +117,8 @@ function printStruk(o) {
 
 function OrderCard({ o, readOnly, busy, onAction, onReceipt }) {
   const isPending = o.status_pembayaran === 'pending' && o.status_pesanan === 'baru';
-  const details = o.details || [];
+  const daftar = racikanDari(o);
+  const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
   const kuahHarga = Number(o.harga_kuah) || 0;
   const surcharge = Number(o.surcharge_level) || 0;
 
@@ -100,6 +134,7 @@ function OrderCard({ o, readOnly, busy, onAction, onReceipt }) {
             </div>
             <div className="kasir-order-meta">
               <span><i className="bi bi-person" aria-hidden="true"></i>{o.nama_pelanggan}</span>
+              {jumlahOrang > 1 && <span><i className="bi bi-people" aria-hidden="true"></i>{jumlahOrang} orang</span>}
               <span><i className={`bi ${o.tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'}`} aria-hidden="true"></i>{labelTipePesanan(o)}</span>
               <span><i className="bi bi-clock" aria-hidden="true"></i>{fmtDateTime(o.dibuat_pada)}</span>
             </div>
@@ -110,40 +145,61 @@ function OrderCard({ o, readOnly, busy, onAction, onReceipt }) {
           </div>
         </div>
 
-        <div className="kasir-recipe-grid">
-          <div className={`kasir-recipe${o.jenis_seblak ? '' : ' is-unknown'}`}>
-            <span>Jenis Seblak</span>
-            <strong>{jenisLabel(o.jenis_seblak)}</strong>
-          </div>
-          <div className="kasir-recipe">
-            <span>Jenis Kuah</span>
-            <strong>{o.kuah?.nama || '-'}</strong>
-          </div>
-          <div className={`kasir-recipe${o.rasa ? '' : ' is-unknown'}`}>
-            <span>Rasa</span>
-            <strong>{rasaLabel(o.rasa)}</strong>
-          </div>
-          <div className="kasir-recipe is-level">
-            <span>Level Pedas</span>
-            <strong><i className="bi bi-fire me-1" aria-hidden="true"></i>L{o.level} · {levelLabel(o.level)}</strong>
-          </div>
-        </div>
+        <div className="kasir-person-list">
+          {daftar.map((r, index) => (
+            <div className="kasir-person" key={r.id ?? index}>
+              <div className="kasir-person-head">
+                <span className="kasir-person-name">
+                  <i className="bi bi-person-circle" aria-hidden="true"></i>
+                  {r.nama_orang || `Orang ${index + 1}`}
+                </span>
+                <span className="kasir-person-total">{rp(r.tot_harga)}</span>
+              </div>
 
-        <div className="kasir-toppings">
-          <div className="kasir-block-label">
-            <i className="bi bi-basket" aria-hidden="true"></i>Topping ({details.length})
-          </div>
-          <div className="kasir-topping-list">
-            {details.length === 0 ? (
-              <span className="text-secondary small">Belum ada topping.</span>
-            ) : details.map((d) => (
-              <span className="kasir-topping" key={d.id}>
-                <span>{d.nama_barang}</span>
-                <b>×{d.qty}</b>
-                {d.catatan && <em>{d.catatan}</em>}
-              </span>
-            ))}
-          </div>
+              <div className="kasir-recipe-grid">
+                <div className={`kasir-recipe${r.jenis_seblak ? '' : ' is-unknown'}`}>
+                  <span>Jenis Seblak</span>
+                  <strong>{jenisLabel(r.jenis_seblak)}</strong>
+                </div>
+                <div className="kasir-recipe">
+                  <span>Jenis Kuah</span>
+                  <strong>{r.kuah?.nama || '-'}</strong>
+                </div>
+                <div className={`kasir-recipe${r.rasa ? '' : ' is-unknown'}`}>
+                  <span>Rasa</span>
+                  <strong>{rasaLabel(r.rasa)}</strong>
+                </div>
+                <div className="kasir-recipe is-level">
+                  <span>Level Pedas</span>
+                  <strong><i className="bi bi-fire me-1" aria-hidden="true"></i>L{r.level} · {levelLabel(r.level)}</strong>
+                </div>
+              </div>
+
+              <div className="kasir-toppings">
+                <div className="kasir-block-label">
+                  <i className="bi bi-basket" aria-hidden="true"></i>Topping ({(r.details || []).length})
+                </div>
+                <div className="kasir-topping-list">
+                  {(r.details || []).length === 0 ? (
+                    <span className="text-secondary small">Belum ada topping.</span>
+                  ) : r.details.map((d) => (
+                    <span className="kasir-topping" key={d.id}>
+                      <span>{d.nama_barang}</span>
+                      <b>×{d.qty}</b>
+                      {d.catatan && <em>{d.catatan}</em>}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {r.catatan && (
+                <div className="kasir-order-note">
+                  <i className="bi bi-chat-left-text" aria-hidden="true"></i>
+                  <span><strong>Catatan {r.nama_orang}:</strong> {r.catatan}</span>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
 
         {o.catatan && (
@@ -200,7 +256,8 @@ function ReceiptModal({ order, onClose }) {
   }, [onClose]);
 
   const o = order;
-  const details = o.details || [];
+  const daftar = racikanDari(o);
+  const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
   const kuahHarga = Number(o.harga_kuah) || 0;
   const surcharge = Number(o.surcharge_level) || 0;
 
@@ -232,39 +289,57 @@ function ReceiptModal({ order, onClose }) {
 
           <div className="kasir-receipt-meta">
             <div><span>Pelanggan</span><strong>{o.nama_pelanggan}</strong></div>
+            <div><span>Jumlah Orang</span><strong>{jumlahOrang}</strong></div>
             <div><span>Penyajian</span><strong>{labelTipePesanan(o)}</strong></div>
             <div><span>Pembayaran</span><strong>{labelStatusPembayaran(o.status_pembayaran)}</strong></div>
             <div><span>Pesanan</span><strong>{labelStatusPesanan(o.status_pesanan)}</strong></div>
           </div>
 
-          <div className="kasir-receipt-recipe">
-            <span><i className="bi bi-bowl-hot" aria-hidden="true"></i>{jenisLabel(o.jenis_seblak)}</span>
-            <span><i className="bi bi-cup-hot" aria-hidden="true"></i>{o.kuah?.nama || '-'}</span>
-            <span><i className="bi bi-stars" aria-hidden="true"></i>{rasaLabel(o.rasa)}</span>
-            <span className="is-spicy"><i className="bi bi-fire" aria-hidden="true"></i>L{o.level} · {levelLabel(o.level)}</span>
-          </div>
+          {daftar.map((r, index) => (
+            <div className="kasir-receipt-person" key={r.id ?? index}>
+              <div className="kasir-receipt-person-head">
+                <strong>{index + 1}. {r.nama_orang || `Orang ${index + 1}`}</strong>
+                <span>{rp(r.tot_harga)}</span>
+              </div>
+              <div className="kasir-receipt-recipe">
+                <span><i className="bi bi-bowl-hot" aria-hidden="true"></i>{jenisLabel(r.jenis_seblak)}</span>
+                <span><i className="bi bi-cup-hot" aria-hidden="true"></i>{r.kuah?.nama || '-'}</span>
+                <span><i className="bi bi-stars" aria-hidden="true"></i>{rasaLabel(r.rasa)}</span>
+                <span className="is-spicy"><i className="bi bi-fire" aria-hidden="true"></i>L{r.level} · {levelLabel(r.level)}</span>
+              </div>
 
-          <table className="kasir-receipt-table">
-            <thead>
-              <tr><th>Item</th><th>Qty</th><th>Subtotal</th></tr>
-            </thead>
-            <tbody>
-              {details.map((d) => (
-                <tr key={d.id}>
-                  <td>
-                    {d.nama_barang}
-                    {d.catatan && <div className="kasir-receipt-item-note">{d.catatan}</div>}
-                  </td>
-                  <td>{d.qty}</td>
-                  <td>{rp(d.subtotal)}</td>
-                </tr>
-              ))}
-            </tbody>
+              <table className="kasir-receipt-table">
+                <thead>
+                  <tr><th>Item</th><th>Qty</th><th>Subtotal</th></tr>
+                </thead>
+                <tbody>
+                  {(r.details || []).map((d) => (
+                    <tr key={d.id}>
+                      <td>
+                        {d.nama_barang}
+                        {d.catatan && <div className="kasir-receipt-item-note">{d.catatan}</div>}
+                      </td>
+                      <td>{d.qty}</td>
+                      <td>{rp(d.subtotal)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="kasir-receipt-person-sum">
+                <span>Subtotal {rp(r.harga_subtotal)}</span>
+                <span>Kuah {Number(r.harga_kuah) > 0 ? rp(r.harga_kuah) : 'Gratis'}</span>
+                {Number(r.surcharge_level) > 0 && <span>Level {rp(r.surcharge_level)}</span>}
+              </div>
+              {r.catatan && <div className="kasir-receipt-item-note">Catatan: {r.catatan}</div>}
+            </div>
+          ))}
+
+          <table className="kasir-receipt-table is-total-table">
             <tfoot>
-              <tr><td colSpan="2">Subtotal</td><td>{rp(o.harga_subtotal)}</td></tr>
-              <tr><td colSpan="2">Kuah</td><td>{kuahHarga > 0 ? rp(kuahHarga) : 'Gratis'}</td></tr>
-              {surcharge > 0 && <tr><td colSpan="2">Biaya Level {o.level}</td><td>{rp(surcharge)}</td></tr>}
-              <tr className="is-total"><td colSpan="2">Total</td><td>{rp(o.tot_harga)}</td></tr>
+              <tr><td colSpan="2">Subtotal semua item</td><td>{rp(o.harga_subtotal)}</td></tr>
+              <tr><td colSpan="2">Total kuah</td><td>{kuahHarga > 0 ? rp(kuahHarga) : 'Gratis'}</td></tr>
+              {surcharge > 0 && <tr><td colSpan="2">Biaya tambahan level</td><td>{rp(surcharge)}</td></tr>}
+              <tr className="is-total"><td colSpan="2">Total keseluruhan</td><td>{rp(o.tot_harga)}</td></tr>
             </tfoot>
           </table>
 

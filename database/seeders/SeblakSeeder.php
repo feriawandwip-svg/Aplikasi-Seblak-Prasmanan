@@ -8,47 +8,64 @@ use Illuminate\Support\Facades\DB;
 class SeblakSeeder extends Seeder
 {
     /**
-     * Master kategori standar UMKM seblak prasmanan.
+     * Kategori master (stabil by kode) sesuai pengelompokan bahan utama.
      *
      * @var array<int, array{kode: string, nama: string, urutan: int}>
      */
     private array $kategori = [
-        ['kode' => 'KRP', 'nama' => 'Kerupuk & Makaroni Kering', 'urutan' => 1],
-        ['kode' => 'ACI', 'nama' => 'Olahan Aci & Tepung', 'urutan' => 2],
-        ['kode' => 'FRZ', 'nama' => 'Frozen Food & Olahan Ikan/Ayam/Sapi', 'urutan' => 3],
-        ['kode' => 'PRT', 'nama' => 'Protein Segar & Potongan Hewani', 'urutan' => 4],
-        ['kode' => 'SYR', 'nama' => 'Sayuran & Jamur', 'urutan' => 5],
-        ['kode' => 'MNM', 'nama' => 'Minuman & Pelengkap Kemasan', 'urutan' => 6],
+        ['kode' => 'SYR', 'nama' => 'Sayuran', 'urutan' => 1],
+        ['kode' => 'KRP', 'nama' => 'Tepung, Aci, Kerupuk & Mie', 'urutan' => 2],
+        ['kode' => 'JMR', 'nama' => 'Jamur & Tahu', 'urutan' => 3],
+        ['kode' => 'PRT', 'nama' => 'Daging, Unggas & Tetelan', 'urutan' => 4],
+        ['kode' => 'FRZ', 'nama' => 'Olahan Bakso, Sosis, Frozen/Surimi & Keju', 'urutan' => 5],
+        ['kode' => 'TLR', 'nama' => 'Telur', 'urutan' => 6],
+        ['kode' => 'MNM', 'nama' => 'Minuman & Pelengkap Kemasan', 'urutan' => 7],
     ];
 
     /**
-     * Nama kategori lama yang dipetakan ke kode kategori baru agar ID tetap stabil.
+     * Nama kategori lama yang dipetakan ke kode kategori agar ID tetap stabil.
      *
      * @var array<string, string>
      */
     private array $kategoriLama = [
-        'KRP' => 'Karbo',
-        'FRZ' => 'Protein & Topping',
-        'SYR' => 'Sayur & Pelengkap',
-        'MNM' => 'Minuman',
+        'SYR' => 'Sayuran & Jamur',
+        'KRP' => 'Kerupuk & Makaroni Kering',
+        'JMR' => 'Olahan Aci & Tepung', // repurpose id kategori ACI lama
+        'PRT' => 'Protein Segar & Potongan Hewani',
+        'FRZ' => 'Frozen Food & Olahan Ikan/Ayam/Sapi',
+        'MNM' => 'Minuman & Pelengkap Kemasan',
     ];
 
     /**
-     * Nama menu lama yang diganti ke nama baru agar ID dan riwayat pesanan tetap terjaga.
+     * Alias nama menu lama -> nama baru agar ID/riwayat pesanan tetap terjaga.
      *
      * @var array<string, string>
      */
     private array $menuLama = [
-        'Makaroni' => 'Makaroni Pipa / Spiral',
-        'Mi Instan' => 'Mie Kering / Mie Telur',
-        'Sosis' => 'Sosis Ayam / Sapi',
-        'Bakso' => 'Bakso Sapi / Ayam',
-        'Ceker' => 'Ceker Ayam',
-        'Tulang Ayam' => 'Sayap / Tulang Ayam',
-        'Siomay' => 'Siomay Mini',
-        'Dumpling Keju' => 'Dumpling Keju / Ayam',
-        'Sawi' => 'Sawi Hijau / Pakcoy',
-        'Kol' => 'Kol / Kubis',
+        'Sawi Hijau / Pakcoy' => 'Sawi Pakcoy',
+        'Mie Kering / Mie Telur' => 'Mie',
+        'Makaroni Pipa / Spiral' => 'Makaroni',
+        'Siomay Mini' => 'Siomay Kering',
+        'Cilok Kecil / Cireng Mini' => 'Cilok (5)',
+        'Cuanki Lidah' => 'Cuanki (3)',
+        'Cuanki Tahu' => 'Cirawang (2)',
+        'Batagor Mini' => 'Pangsit Basah (1)',
+        'Telur Ayam' => 'Telur Ceplok (1)',
+        'Jamur Enoki' => 'Jamur Enoki',
+        'Jamur Tiram' => 'Jamur Tiram',
+        'Sayap / Tulang Ayam' => 'Tulang (2)',
+        'Ceker Ayam' => 'Ceker (2)',
+        'Tetelan Sapi / Ayam' => 'Bakso Besar Tetelan',
+        'Bakso Sapi / Ayam' => 'Bakso (3)',
+        'Sosis Ayam / Sapi' => 'Sosis (3)',
+        'Fish Roll / Fish Cake' => 'Fish Roll (2)',
+        'Chikuwa' => 'Chikuwa (3)',
+        'Dumpling Keju / Ayam' => 'Dumpling Cheese (2)',
+        'Kerupuk Bawang' => 'Kerupuk Bawang',
+        'Kerupuk Mawar' => 'Kerupuk Mawar',
+        'Kerupuk Mie' => 'Kerupuk Mie',
+        'Kerupuk Jengkol / Kemplang' => 'Kerupuk Jengkol / Kemplang',
+        'Kerupuk Udang / Warna-warni' => 'Kerupuk Udang / Warna-warni',
         'Es Jeruk Manis' => 'Es Jeruk',
         'Air Mineral Biasa' => 'Air Mineral',
     ];
@@ -69,37 +86,63 @@ class SeblakSeeder extends Seeder
     {
         $kategoriId = $this->seedKategori();
 
+        // Item brosur (sumber utama) + item existing yang dipertahankan agar tidak duplikat/hilang.
         $items = [
+            // 1. Sayuran
+            ['SYR', 'Sawi Pakcoy', 2000, 'porsi'],
+            ['SYR', 'Sawi Caisim', 2000, 'porsi'],
+            ['SYR', 'Tauge', 1000, 'porsi'],
+            ['SYR', 'Kol / Kubis', 1500, 'porsi'],
+            ['SYR', 'Daun Bawang & Seledri', 1000, 'porsi'],
+
+            // 2. Tepung, Aci, Kerupuk & Mie
+            ['KRP', 'Mie', 3000, 'keping'],
+            ['KRP', 'Kwetiauw', 3000, 'porsi'],
+            ['KRP', 'Pilus', 3000, 'porsi'],
+            ['KRP', 'Siomay Kering', 3000, 'porsi'],
+            ['KRP', 'Cilok (5)', 3000, 'porsi'],
+            ['KRP', 'Cireng (2)', 3000, 'porsi'],
+            ['KRP', 'Cuanki (3)', 4000, 'porsi'],
+            ['KRP', 'Cirawang (2)', 4000, 'porsi'],
+            ['KRP', 'Pangsit Basah (1)', 4000, 'porsi'],
+            // Existing kerupuk/makaroni dipertahankan (disesuaikan ke kategori ini)
             ['KRP', 'Kerupuk Bawang', 2000, 'porsi kecil'],
             ['KRP', 'Kerupuk Mawar', 2000, 'porsi kecil'],
             ['KRP', 'Kerupuk Mie', 2000, 'porsi kecil'],
             ['KRP', 'Kerupuk Jengkol / Kemplang', 2000, 'porsi kecil'],
             ['KRP', 'Kerupuk Udang / Warna-warni', 2000, 'porsi kecil'],
-            ['KRP', 'Makaroni Pipa / Spiral', 3000, 'porsi kecil'],
-            ['KRP', 'Mie Kering / Mie Telur', 3000, 'keping'],
-            ['ACI', 'Cuanki Lidah', 1500, 'biji'],
-            ['ACI', 'Cuanki Tahu', 1500, 'biji'],
-            ['ACI', 'Siomay Mini', 1500, 'porsi kecil'],
-            ['ACI', 'Batagor Mini', 1500, 'porsi kecil'],
-            ['ACI', 'Cilok Kecil / Cireng Mini', 2000, 'porsi kecil'],
-            ['FRZ', 'Chikuwa', 2000, 'biji'],
-            ['FRZ', 'Fish Roll / Fish Cake', 2500, 'biji'],
+            ['KRP', 'Makaroni', 3000, 'porsi kecil'],
+
+            // 3. Jamur & Tahu
+            ['JMR', 'Tahu (7)', 3000, 'porsi'],
+            ['JMR', 'Jamur Tiram', 3000, 'porsi'],
+            ['JMR', 'Dimsum (1)', 3000, 'pcs'],
+            ['JMR', 'Jamur Enoki', 4000, 'porsi'],
+
+            // 4. Daging, Unggas & Tetelan
+            ['PRT', 'Tulang (2)', 4000, 'porsi'],
+            ['PRT', 'Ceker (2)', 5000, 'porsi'],
+            ['PRT', 'Bakso Besar Tetelan', 6000, 'pcs'],
+            ['PRT', 'Bakso Besar Mercon', 6000, 'pcs'],
+            ['PRT', 'Telur Puyuh Rebus', 3000, 'tusuk'],
+
+            // 5. Olahan Bakso, Sosis, Frozen/Surimi & Keju
+            ['FRZ', 'Bakso (3)', 5000, 'porsi'],
+            ['FRZ', 'Sosis (3)', 5000, 'porsi'],
+            ['FRZ', 'Chikuwa (3)', 5000, 'porsi'],
+            ['FRZ', 'Otak-otak (3)', 5000, 'porsi'],
+            ['FRZ', 'Dumpling Cheese (2)', 5000, 'porsi'],
+            ['FRZ', 'Dumpling Chicken (2)', 5000, 'porsi'],
+            ['FRZ', 'Fish Roll (2)', 5000, 'porsi'],
+            ['FRZ', 'Bakso Besar Keju', 6000, 'pcs'],
+            // Existing item dipertahankan (disesuaikan kategori/harga bila perlu)
             ['FRZ', 'Crab Stick', 2500, 'biji'],
             ['FRZ', 'Bakso Ikan', 2000, 'biji'],
-            ['FRZ', 'Bakso Sapi / Ayam', 2500, 'biji'],
-            ['FRZ', 'Sosis Ayam / Sapi', 2500, 'potong'],
-            ['FRZ', 'Dumpling Keju / Ayam', 3500, 'biji'],
-            ['PRT', 'Telur Ayam', 3500, 'butir'],
-            ['PRT', 'Telur Puyuh Rebus', 3000, 'tusuk'],
-            ['PRT', 'Ceker Ayam', 3500, 'potong'],
-            ['PRT', 'Sayap / Tulang Ayam', 4500, 'potong'],
-            ['PRT', 'Tetelan Sapi / Ayam', 5000, 'porsi kecil'],
-            ['SYR', 'Sawi Hijau / Pakcoy', 1500, 'porsi'],
-            ['SYR', 'Kol / Kubis', 1500, 'porsi'],
-            ['SYR', 'Tauge', 1000, 'porsi'],
-            ['SYR', 'Daun Bawang & Seledri', 1000, 'porsi'],
-            ['SYR', 'Jamur Enoki', 3000, 'porsi'],
-            ['SYR', 'Jamur Tiram', 2500, 'porsi'],
+
+            // 6. Telur
+            ['TLR', 'Telur Ceplok (1)', 4000, 'pcs'],
+
+            // Minuman & pelengkap (tetap)
             ['MNM', 'Es Teh Manis', 3000, 'gelas'],
             ['MNM', 'Es Teh Tawar', 2000, 'gelas'],
             ['MNM', 'Es Jeruk', 4000, 'gelas'],
@@ -110,14 +153,10 @@ class SeblakSeeder extends Seeder
 
         $this->renameMenuLama();
 
-        $namaBaru = [];
         foreach ($items as [$kode, $nama, $harga, $satuan]) {
-            $namaBaru[] = $nama;
             $existing = DB::table('menu_item')->where('nama', $nama)->first();
 
-            // Kolom `foto` sengaja tidak diisi agar kartu menu memakai slot
-            // placeholder netral. Foto dapat diunggah manual lewat halaman
-            // Stok / Menu tanpa tertimpa saat seeder dijalankan ulang.
+            // Kolom `foto` sengaja tidak diisi agar foto manual tidak tertimpa.
             $payload = [
                 'id_kategori' => $kategoriId[$kode],
                 'nama' => $nama,
@@ -133,17 +172,68 @@ class SeblakSeeder extends Seeder
             }
         }
 
-        // Menu lama yang tidak lagi ada di master dihapus; detail pesanan tetap aman
-        // karena foreign key id_menu_item memakai nullOnDelete dan menyimpan nama & harga.
-        DB::table('menu_item')->whereNotIn('nama', $namaBaru)->delete();
+        // Catatan: sengaja TIDAK menghapus menu/kategori lain yang sudah ada
+        // agar tidak merusak data/riwayat dan menghindari duplikasi destruktif.
 
-        // Hapus kategori lama yang sudah tidak memiliki menu.
-        $kodeBaru = array_column($this->kategori, 'kode');
-        DB::table('kategori')
-            ->where(fn ($query) => $query->whereNull('kode')->orWhereNotIn('kode', $kodeBaru))
-            ->whereNotExists(fn ($query) => $query->from('menu_item')->whereColumn('menu_item.id_kategori', 'kategori.id'))
-            ->delete();
+        $this->seedKuahDanLainnya();
+    }
 
+    /**
+     * @return array<string, int>
+     */
+    private function seedKategori(): array
+    {
+        $ids = [];
+
+        foreach ($this->kategori as $kategori) {
+            $existing = DB::table('kategori')->where('kode', $kategori['kode'])->first();
+
+            // Kompatibilitas: kode ACI lama direpurpose menjadi JMR.
+            if (! $existing && $kategori['kode'] === 'JMR') {
+                $existing = DB::table('kategori')->where('kode', 'ACI')->first();
+            }
+
+            if (! $existing && isset($this->kategoriLama[$kategori['kode']])) {
+                $existing = DB::table('kategori')->where('nama', $this->kategoriLama[$kategori['kode']])->first();
+            }
+
+            if (! $existing) {
+                $existing = DB::table('kategori')->where('nama', $kategori['nama'])->first();
+            }
+
+            $payload = [
+                'kode' => $kategori['kode'],
+                'nama' => $kategori['nama'],
+                'urutan' => $kategori['urutan'],
+            ];
+
+            if ($existing) {
+                DB::table('kategori')->where('id', $existing->id)->update($payload);
+                $ids[$kategori['kode']] = (int) $existing->id;
+            } else {
+                $ids[$kategori['kode']] = (int) DB::table('kategori')->insertGetId($payload);
+            }
+        }
+
+        return $ids;
+    }
+
+    private function renameMenuLama(): void
+    {
+        foreach ($this->menuLama as $lama => $baru) {
+            if ($lama === $baru) {
+                continue;
+            }
+            if (DB::table('menu_item')->where('nama', $baru)->exists()) {
+                continue;
+            }
+
+            DB::table('menu_item')->where('nama', $lama)->update(['nama' => $baru]);
+        }
+    }
+
+    private function seedKuahDanLainnya(): void
+    {
         if (DB::table('kuah')->count() === 0) {
             DB::table('kuah')->insert([
                 ['nama' => 'Original', 'harga' => 0, 'aktif' => 1],
@@ -197,52 +287,6 @@ class SeblakSeeder extends Seeder
                 ['nama' => 'Admin Utama', 'username' => 'admin', 'password' => '$2y$10$8TlrL4NkY2hTp43/FLPT7.vUIu2PGHS2.0NIdS.EJzc21emZefU.q', 'role' => 'admin'],
                 ['nama' => 'Pemilik Seblak', 'username' => 'pemilik', 'password' => '$2y$10$zRILbRLmatisQYTRUWRpQuz1GpiigoYGEm1hte/N9cLtG3jcfdMt2', 'role' => 'pemilik'],
             ]);
-        }
-    }
-
-    /**
-     * @return array<string, int>
-     */
-    private function seedKategori(): array
-    {
-        $ids = [];
-
-        foreach ($this->kategori as $kategori) {
-            $existing = DB::table('kategori')->where('kode', $kategori['kode'])->first();
-
-            if (! $existing && isset($this->kategoriLama[$kategori['kode']])) {
-                $existing = DB::table('kategori')->where('nama', $this->kategoriLama[$kategori['kode']])->first();
-            }
-
-            if (! $existing) {
-                $existing = DB::table('kategori')->where('nama', $kategori['nama'])->first();
-            }
-
-            $payload = [
-                'kode' => $kategori['kode'],
-                'nama' => $kategori['nama'],
-                'urutan' => $kategori['urutan'],
-            ];
-
-            if ($existing) {
-                DB::table('kategori')->where('id', $existing->id)->update($payload);
-                $ids[$kategori['kode']] = (int) $existing->id;
-            } else {
-                $ids[$kategori['kode']] = (int) DB::table('kategori')->insertGetId($payload);
-            }
-        }
-
-        return $ids;
-    }
-
-    private function renameMenuLama(): void
-    {
-        foreach ($this->menuLama as $lama => $baru) {
-            if (DB::table('menu_item')->where('nama', $baru)->exists()) {
-                continue;
-            }
-
-            DB::table('menu_item')->where('nama', $lama)->update(['nama' => $baru]);
         }
     }
 }

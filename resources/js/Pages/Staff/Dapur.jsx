@@ -38,19 +38,90 @@ const isoTanggal = (v) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-function OrderCard({ o, readOnly, onSelesai, riwayat }) {
+const jumlahItem = (o) => racikanDari(o).reduce((s, r) => s + (r.details || []).reduce((n, d) => n + (Number(d.qty) || 0), 0), 0);
+const ringkasItem = (o) => {
+  const names = [];
+  racikanDari(o).forEach((r) => (r.details || []).forEach((d) => { if (d.nama_barang && !names.includes(d.nama_barang)) names.push(d.nama_barang); }));
+  const head = names.slice(0, 2).join(', ');
+  const more = names.length - 2;
+  return head ? `${head}${more > 0 ? ` +${more} lainnya` : ''}` : 'Tanpa topping';
+};
+
+function OrderRow({ o, readOnly, onSelesai, onDetail, riwayat }) {
   const daftar = racikanDari(o);
   const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
+  const qty = jumlahItem(o);
+  const waktu = riwayat ? fmtTanggalJam(o.diperbarui_pada || o.dibuat_pada) : fmtJam(o.dibuat_pada);
   return (
-    <div className="col-md-6 col-lg-4">
-      <div className={`card card-soft h-100 border-start border-4 ${riwayat ? 'border-success' : 'border-danger'}`}>
-        <div className="card-body">
-          <div className="d-flex justify-content-between mb-1 gap-2">
-            <strong className="text-brand fs-5">{o.kode}</strong>
-            <span className="text-secondary small">{riwayat ? fmtTanggalJam(o.diperbarui_pada || o.dibuat_pada) : fmtJam(o.dibuat_pada)}</span>
+    <tr className="kasir-row" onClick={() => onDetail(o)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDetail(o); } }} tabIndex={0} role="button" aria-label={`Lihat detail ${o.kode}`}>
+      <td className="kasir-row-code">
+        <strong>{o.kode}</strong>
+        <div className="kasir-row-sub d-md-none">{waktu}</div>
+      </td>
+      <td className="d-none d-md-table-cell">{waktu}</td>
+      <td>
+        <span className="kasir-row-main">{o.nama_pelanggan}</span>
+        <div className="kasir-row-sub"><i className={`bi ${o.tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'} me-1`} aria-hidden="true"></i>{labelTipePesanan(o)} · {jumlahOrang} orang</div>
+      </td>
+      <td className="d-none d-lg-table-cell">
+        <span className="kasir-row-main">{qty} item</span>
+        <div className="kasir-row-sub">{ringkasItem(o)}</div>
+      </td>
+      <td>
+        {riwayat
+          ? <span className="badge text-bg-success">Selesai</span>
+          : <span className="badge text-bg-warning text-dark">Perlu dimasak</span>}
+      </td>
+      <td className="text-end kasir-row-actions" onClick={(e) => e.stopPropagation()}>
+        {!riwayat && !readOnly ? (
+          <button type="button" className="btn btn-brand btn-sm" onClick={() => onSelesai(o.id)}>Selesai</button>
+        ) : (
+          <span className="btn btn-outline-secondary btn-sm kasir-row-detail-hint"><i className="bi bi-chevron-right" aria-hidden="true"></i></span>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function OrderDetailModal({ order, onClose, readOnly, onSelesai, riwayat }) {
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', onKey); };
+  }, [onClose]);
+
+  const o = order;
+  const daftar = racikanDari(o);
+  const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
+
+  return (
+    <div className="kasir-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="kasir-modal kasir-modal-wide" role="dialog" aria-modal="true" aria-labelledby="dapur-detail-title">
+        <div className="kasir-modal-head">
+          <div>
+            <span className="kasir-modal-eyebrow"><i className="bi bi-fire" aria-hidden="true"></i> Rincian Masak</span>
+            <h3 id="dapur-detail-title" className="mb-0">{o.kode}</h3>
+            <div className="kasir-modal-sub">
+              <span><i className="bi bi-person" aria-hidden="true"></i>{o.nama_pelanggan}</span>
+              <span><i className={`bi ${o.tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'}`} aria-hidden="true"></i>{labelTipePesanan(o)}</span>
+              <span><i className="bi bi-people" aria-hidden="true"></i>{jumlahOrang} orang</span>
+              <span><i className="bi bi-clock" aria-hidden="true"></i>{riwayat ? fmtTanggalJam(o.diperbarui_pada || o.dibuat_pada) : fmtJam(o.dibuat_pada)}</span>
+            </div>
           </div>
-          <div className="fw-semibold">{o.nama_pelanggan} · {labelTipePesanan(o)}</div>
-          <div className="text-secondary small mb-2">{jumlahOrang} orang · total {rp(o.tot_harga)}</div>
+          <button type="button" className="kasir-modal-close" aria-label="Tutup detail" onClick={onClose}>
+            <i className="bi bi-x-lg" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <div className="kasir-modal-body">
+          <div className="d-flex gap-2 flex-wrap mb-3">
+            {riwayat
+              ? <span className="badge text-bg-success">Selesai dimasak</span>
+              : <span className="badge text-bg-warning text-dark">Perlu dimasak</span>}
+            <span className="badge text-bg-light border text-dark">{jumlahItem(o)} item</span>
+          </div>
 
           {daftar.map((r, index) => (
             <div className="dapur-person" key={r.id ?? index}>
@@ -61,23 +132,26 @@ function OrderCard({ o, readOnly, onSelesai, riwayat }) {
               <ul className="list-unstyled mb-1">
                 {(r.details || []).map((d) => (
                   <li key={d.id}>
-                    <strong className="text-brand">×{d.qty}</strong> {d.nama_barang}
+                    <strong className="text-brand">x{d.qty}</strong> {d.nama_barang}
                     {d.catatan && <span className="small text-secondary"> — {d.catatan}</span>}
                   </li>
                 ))}
+                {(r.details || []).length === 0 && <li className="text-secondary small">Belum ada topping.</li>}
               </ul>
               {r.catatan && <div className="alert alert-warning py-1 px-2 small mb-1">Catatan {r.nama_orang}: {r.catatan}</div>}
             </div>
           ))}
 
-          {o.catatan && <div className="alert alert-warning py-1 px-2 small mb-2">Catatan pesanan: {o.catatan}</div>}
+          {o.catatan && <div className="alert alert-warning py-2 px-2 small mb-0">Catatan pesanan: {o.catatan}</div>}
+        </div>
 
-          {!riwayat && (
-            !readOnly
-              ? <button className="btn btn-brand w-100" onClick={() => onSelesai(o.id)}>Selesai</button>
-              : <div className="text-secondary small">Mode baca saja.</div>
+        <div className="kasir-modal-foot">
+          <button type="button" className="btn btn-outline-secondary" onClick={onClose}>Tutup</button>
+          {!riwayat && !readOnly && (
+            <button type="button" className="btn btn-brand" onClick={() => { onSelesai(o.id); onClose(); }}>
+              <i className="bi bi-check2-circle me-1" aria-hidden="true"></i>Tandai Selesai
+            </button>
           )}
-          {riwayat && <div className="small text-success fw-semibold"><i className="bi bi-check2-circle me-1"></i>Selesai dimasak</div>}
         </div>
       </div>
     </div>
@@ -88,6 +162,7 @@ export default function Dapur({ staf, orders = [], aktif = [], selesai = [] }) {
   const [tab, setTab] = useState('masuk');
   const [q, setQ] = useState('');
   const [tanggal, setTanggal] = useState('');
+  const [detail, setDetail] = useState(null);
 
   useEffect(() => {
     const t = setInterval(() => router.reload({ only: ['orders', 'aktif', 'selesai'], preserveScroll: true, preserveState: true }), 5000);
@@ -132,8 +207,24 @@ export default function Dapur({ staf, orders = [], aktif = [], selesai = [] }) {
           {masuk.length === 0 ? (
             <div className="card card-soft"><div className="card-body text-secondary">Tidak ada pesanan masuk.</div></div>
           ) : (
-            <div className="row g-3">
-              {masuk.map((o) => <OrderCard key={o.id} o={o} readOnly={readOnly} onSelesai={onSelesai} />)}
+            <div className="card kasir-table-card">
+              <div className="table-responsive">
+                <table className="table kasir-table align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Kode</th>
+                      <th className="d-none d-md-table-cell">Waktu Masuk</th>
+                      <th>Pelanggan / Tipe</th>
+                      <th className="d-none d-lg-table-cell">Item</th>
+                      <th>Status</th>
+                      <th className="text-end">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {masuk.map((o) => <OrderRow key={o.id} o={o} readOnly={readOnly} onSelesai={onSelesai} onDetail={setDetail} />)}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </>
@@ -163,12 +254,30 @@ export default function Dapur({ staf, orders = [], aktif = [], selesai = [] }) {
           {riwayat.length === 0 ? (
             <div className="card card-soft"><div className="card-body text-secondary">Belum ada riwayat pesanan selesai yang cocok.</div></div>
           ) : (
-            <div className="row g-3">
-              {riwayat.map((o) => <OrderCard key={o.id} o={o} readOnly={readOnly} riwayat />)}
+            <div className="card kasir-table-card">
+              <div className="table-responsive">
+                <table className="table kasir-table align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Kode</th>
+                      <th className="d-none d-md-table-cell">Waktu Selesai</th>
+                      <th>Pelanggan / Tipe</th>
+                      <th className="d-none d-lg-table-cell">Item</th>
+                      <th>Status</th>
+                      <th className="text-end">Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {riwayat.map((o) => <OrderRow key={o.id} o={o} readOnly={readOnly} onSelesai={onSelesai} onDetail={setDetail} riwayat />)}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </>
       )}
+
+      {detail && <OrderDetailModal order={detail} readOnly={readOnly} onSelesai={onSelesai} onClose={() => setDetail(null)} riwayat={tab === 'selesai' || detail.status_pesanan === 'disajikan'} />}
     </StaffLayout>
   );
 }

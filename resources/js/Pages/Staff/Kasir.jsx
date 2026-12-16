@@ -113,7 +113,73 @@ function printStruk(o) {
   w.document.close();
 }
 
-function OrderCard({ o, readOnly, busy, onAction, onReceipt }) {
+const jumlahItem = (o) => racikanDari(o).reduce((s, r) => s + (r.details || []).reduce((n, d) => n + (Number(d.qty) || 0), 0), 0);
+const ringkasItem = (o) => {
+  const names = [];
+  racikanDari(o).forEach((r) => (r.details || []).forEach((d) => { if (d.nama_barang && !names.includes(d.nama_barang)) names.push(d.nama_barang); }));
+  const head = names.slice(0, 2).join(', ');
+  const more = names.length - 2;
+  return head ? `${head}${more > 0 ? ` +${more} lainnya` : ''}` : 'Tanpa topping';
+};
+
+function OrderRow({ o, readOnly, busy, onAction, onDetail }) {
+  const isPending = o.status_pembayaran === 'pending' && o.status_pesanan === 'baru';
+  const daftar = racikanDari(o);
+  const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
+  const qty = jumlahItem(o);
+  return (
+    <tr className={`kasir-row${isPending ? ' is-pending' : ''}`} onClick={() => onDetail(o)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDetail(o); } }} tabIndex={0} role="button" aria-label={`Lihat detail ${o.kode}`}>
+      <td className="kasir-row-code">
+        <strong>{o.kode}</strong>
+        <div className="kasir-row-sub d-md-none">{fmtDateTime(o.dibuat_pada)}</div>
+      </td>
+      <td className="d-none d-md-table-cell">{fmtDateTime(o.dibuat_pada)}</td>
+      <td>
+        <span className="kasir-row-main">{o.nama_pelanggan}</span>
+        <div className="kasir-row-sub">
+          <i className={`bi ${o.tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'} me-1`} aria-hidden="true"></i>
+          {labelTipePesanan(o)} · {jumlahOrang} orang
+        </div>
+      </td>
+      <td className="d-none d-lg-table-cell">
+        <span className="kasir-row-main">{qty} item</span>
+        <div className="kasir-row-sub">{ringkasItem(o)}</div>
+      </td>
+      <td className="text-end"><strong className="text-brand">{rp(o.tot_harga)}</strong></td>
+      <td>
+        <div className="kasir-row-badges">
+          <span className={`badge text-bg-${PAY_BADGE[o.status_pembayaran] || 'secondary'}`}>{labelStatusPembayaran(o.status_pembayaran)}</span>
+          <span className={`badge text-bg-${ORDER_BADGE[o.status_pesanan] || 'secondary'}`}>{labelStatusPesanan(o.status_pesanan)}</span>
+        </div>
+      </td>
+      <td className="text-end kasir-row-actions" onClick={(e) => e.stopPropagation()}>
+        {!readOnly && isPending ? (
+          <div className="d-inline-flex gap-1 flex-wrap justify-content-end">
+            <button type="button" className="btn btn-brand btn-sm" disabled={busy} onClick={() => onAction(o, 'lunas')} title="Konfirmasi lunas & proses">
+              <i className="bi bi-check2-circle" aria-hidden="true"></i><span className="d-none d-xl-inline ms-1">{busy ? '...' : 'Konfirmasi'}</span>
+            </button>
+            <button type="button" className="btn btn-outline-danger btn-sm" disabled={busy} onClick={() => onAction(o, 'batal')} title="Batalkan">
+              <i className="bi bi-x-circle" aria-hidden="true"></i>
+            </button>
+          </div>
+        ) : (
+          <span className="btn btn-outline-secondary btn-sm kasir-row-detail-hint"><i className="bi bi-chevron-right" aria-hidden="true"></i></span>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function OrderDetailModal({ order, onClose, readOnly, busy, onAction, onReceipt }) {
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', onKey); };
+  }, [onClose]);
+
+  const o = order;
   const isPending = o.status_pembayaran === 'pending' && o.status_pesanan === 'baru';
   const daftar = racikanDari(o);
   const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
@@ -121,123 +187,82 @@ function OrderCard({ o, readOnly, busy, onAction, onReceipt }) {
   const surcharge = Number(o.surcharge_level) || 0;
 
   return (
-    <article className={`card kasir-order${isPending ? ' is-pending' : ''}`}>
-      <div className="card-body">
-        <div className="kasir-order-head">
-          <div className="kasir-order-main">
-            <div className="kasir-order-title">
-              <strong>{o.kode}</strong>
-              <span className={`badge text-bg-${PAY_BADGE[o.status_pembayaran] || 'secondary'}`}>{labelStatusPembayaran(o.status_pembayaran)}</span>
-              <span className={`badge text-bg-${ORDER_BADGE[o.status_pesanan] || 'secondary'}`}>{labelStatusPesanan(o.status_pesanan)}</span>
-            </div>
-            <div className="kasir-order-meta">
+    <div className="kasir-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="kasir-modal kasir-modal-wide" role="dialog" aria-modal="true" aria-labelledby="kasir-detail-title">
+        <div className="kasir-modal-head">
+          <div>
+            <span className="kasir-modal-eyebrow"><i className="bi bi-receipt" aria-hidden="true"></i> Detail Pesanan</span>
+            <h3 id="kasir-detail-title" className="mb-0">{o.kode}</h3>
+            <div className="kasir-modal-sub">
               <span><i className="bi bi-person" aria-hidden="true"></i>{o.nama_pelanggan}</span>
-              {jumlahOrang > 1 && <span><i className="bi bi-people" aria-hidden="true"></i>{jumlahOrang} orang</span>}
               <span><i className={`bi ${o.tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'}`} aria-hidden="true"></i>{labelTipePesanan(o)}</span>
+              <span><i className="bi bi-people" aria-hidden="true"></i>{jumlahOrang} orang</span>
               <span><i className="bi bi-clock" aria-hidden="true"></i>{fmtDateTime(o.dibuat_pada)}</span>
             </div>
           </div>
-          <div className="kasir-order-total">
-            <span>Total</span>
-            <strong>{rp(o.tot_harga)}</strong>
-          </div>
+          <button type="button" className="kasir-modal-close" aria-label="Tutup detail" onClick={onClose}>
+            <i className="bi bi-x-lg" aria-hidden="true"></i>
+          </button>
         </div>
 
-        <div className="kasir-person-list">
+        <div className="kasir-modal-body">
+          <div className="d-flex gap-2 flex-wrap mb-3">
+            <span className={`badge text-bg-${PAY_BADGE[o.status_pembayaran] || 'secondary'}`}>{labelStatusPembayaran(o.status_pembayaran)}</span>
+            <span className={`badge text-bg-${ORDER_BADGE[o.status_pesanan] || 'secondary'}`}>{labelStatusPesanan(o.status_pesanan)}</span>
+            <span className="badge text-bg-light border text-dark">Total {rp(o.tot_harga)}</span>
+          </div>
+
           {daftar.map((r, index) => (
             <div className="kasir-person" key={r.id ?? index}>
               <div className="kasir-person-head">
-                <span className="kasir-person-name">
-                  <i className="bi bi-person-circle" aria-hidden="true"></i>
-                  {r.nama_orang || `Orang ${index + 1}`}
-                </span>
+                <span className="kasir-person-name"><i className="bi bi-person-circle" aria-hidden="true"></i>{r.nama_orang || `Orang ${index + 1}`}</span>
                 <span className="kasir-person-total">{rp(r.tot_harga)}</span>
               </div>
-
               <div className="kasir-recipe-grid">
-                <div className={`kasir-recipe${r.jenis_seblak ? '' : ' is-unknown'}`}>
-                  <span>Jenis Seblak</span>
-                  <strong>{jenisLabel(r.jenis_seblak)}</strong>
-                </div>
-                <div className="kasir-recipe">
-                  <span>Jenis Kuah</span>
-                  <strong>{r.kuah?.nama || '-'}</strong>
-                </div>
-                <div className={`kasir-recipe${r.rasa ? '' : ' is-unknown'}`}>
-                  <span>Rasa</span>
-                  <strong>{rasaLabel(r.rasa)}</strong>
-                </div>
-                <div className="kasir-recipe is-level">
-                  <span>Level Pedas</span>
-                  <strong><i className="bi bi-fire me-1" aria-hidden="true"></i>L{r.level} · {levelLabel(r.level)}</strong>
-                </div>
+                <div className={`kasir-recipe${r.jenis_seblak ? '' : ' is-unknown'}`}><span>Jenis Seblak</span><strong>{jenisLabel(r.jenis_seblak)}</strong></div>
+                <div className="kasir-recipe"><span>Jenis Kuah</span><strong>{r.kuah?.nama || '-'}</strong></div>
+                <div className={`kasir-recipe${r.rasa ? '' : ' is-unknown'}`}><span>Rasa</span><strong>{rasaLabel(r.rasa)}</strong></div>
+                <div className="kasir-recipe is-level"><span>Level Pedas</span><strong><i className="bi bi-fire me-1" aria-hidden="true"></i>L{r.level} - {levelLabel(r.level)}</strong></div>
               </div>
-
               <div className="kasir-toppings">
-                <div className="kasir-block-label">
-                  <i className="bi bi-basket" aria-hidden="true"></i>Topping ({(r.details || []).length})
-                </div>
+                <div className="kasir-block-label"><i className="bi bi-basket" aria-hidden="true"></i>Topping ({(r.details || []).length})</div>
                 <div className="kasir-topping-list">
-                  {(r.details || []).length === 0 ? (
-                    <span className="text-secondary small">Belum ada topping.</span>
-                  ) : r.details.map((d) => (
-                    <span className="kasir-topping" key={d.id}>
-                      <span>{d.nama_barang}</span>
-                      <b>×{d.qty}</b>
-                      {d.catatan && <em>{d.catatan}</em>}
-                    </span>
+                  {(r.details || []).length === 0 ? <span className="text-secondary small">Belum ada topping.</span> : (r.details || []).map((d) => (
+                    <span className="kasir-topping" key={d.id}><span>{d.nama_barang}</span><b>x{d.qty}</b>{d.catatan && <em>{d.catatan}</em>}</span>
                   ))}
                 </div>
               </div>
-
-              {r.catatan && (
-                <div className="kasir-order-note">
-                  <i className="bi bi-chat-left-text" aria-hidden="true"></i>
-                  <span><strong>Catatan {r.nama_orang}:</strong> {r.catatan}</span>
-                </div>
-              )}
+              <div className="kasir-receipt-person-sum mt-2">
+                <span>Subtotal {rp(r.harga_subtotal)}</span>
+                <span>Kuah {Number(r.harga_kuah) > 0 ? rp(r.harga_kuah) : 'Gratis'}</span>
+                {Number(r.surcharge_level) > 0 && <span>Level {rp(r.surcharge_level)}</span>}
+              </div>
+              {r.catatan && <div className="kasir-order-note mt-2"><i className="bi bi-chat-left-text" aria-hidden="true"></i><span><strong>Catatan {r.nama_orang}:</strong> {r.catatan}</span></div>}
             </div>
           ))}
-        </div>
 
-        {o.catatan && (
-          <div className="kasir-order-note">
-            <i className="bi bi-chat-left-text" aria-hidden="true"></i>
-            <span><strong>Catatan:</strong> {o.catatan}</span>
-          </div>
-        )}
+          {o.catatan && <div className="kasir-order-note"><i className="bi bi-chat-left-text" aria-hidden="true"></i><span><strong>Catatan pesanan:</strong> {o.catatan}</span></div>}
 
-        <div className="kasir-order-foot">
-          <div className="kasir-breakdown">
+          <div className="kasir-breakdown mt-3">
             <span>Subtotal <strong>{rp(o.harga_subtotal)}</strong></span>
             <span>Kuah <strong>{kuahHarga > 0 ? rp(kuahHarga) : 'Gratis'}</strong></span>
             {surcharge > 0 && <span>Level <strong>{rp(surcharge)}</strong></span>}
-          </div>
-          <div className="kasir-actions">
-            {!readOnly && isPending && (
-              <>
-                <button type="button" className="btn btn-brand btn-sm" disabled={busy} onClick={() => onAction(o, 'lunas')}>
-                  <i className="bi bi-check2-circle me-1" aria-hidden="true"></i>
-                  {busy ? 'Memproses…' : 'Konfirmasi Lunas & Proses'}
-                </button>
-                <button type="button" className="btn btn-outline-danger btn-sm" disabled={busy} onClick={() => onAction(o, 'batal')}>
-                  <i className="bi bi-x-circle me-1" aria-hidden="true"></i>Batalkan
-                </button>
-              </>
-            )}
-            {o.status_pesanan === 'disetujui_kasir' && (
-              <span className="kasir-hint"><i className="bi bi-hourglass-split" aria-hidden="true"></i>Menunggu dapur</span>
-            )}
-            {o.status_pesanan === 'disajikan' && (
-              <span className="kasir-hint is-done"><i className="bi bi-check2-all" aria-hidden="true"></i>Selesai disajikan</span>
-            )}
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => onReceipt(o)}>
-              <i className="bi bi-receipt me-1" aria-hidden="true"></i>Lihat Struk
-            </button>
+            <span className="ms-auto">Total <strong className="text-brand">{rp(o.tot_harga)}</strong></span>
           </div>
         </div>
+
+        <div className="kasir-modal-foot">
+          <button type="button" className="btn btn-outline-secondary" onClick={onClose}>Tutup</button>
+          <button type="button" className="btn btn-outline-secondary" onClick={() => onReceipt(o)}><i className="bi bi-printer me-1" aria-hidden="true"></i>Cetak Struk</button>
+          {!readOnly && isPending && (
+            <>
+              <button type="button" className="btn btn-outline-danger" disabled={busy} onClick={() => onAction(o, 'batal')}><i className="bi bi-x-circle me-1" aria-hidden="true"></i>Batalkan</button>
+              <button type="button" className="btn btn-brand" disabled={busy} onClick={() => onAction(o, 'lunas')}><i className="bi bi-check2-circle me-1" aria-hidden="true"></i>{busy ? 'Memproses...' : 'Konfirmasi Lunas & Proses'}</button>
+            </>
+          )}
+        </div>
       </div>
-    </article>
+    </div>
   );
 }
 
@@ -368,6 +393,7 @@ export default function Kasir({ staf, pending, lunas, batal, kpi }) {
   const [lastSync, setLastSync] = useState(() => new Date());
   const [busyId, setBusyId] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [detail, setDetail] = useState(null);
 
   const readOnly = staf?.role === 'pemilik';
 
@@ -565,27 +591,47 @@ export default function Kasir({ staf, pending, lunas, batal, kpi }) {
             <strong>Tidak ada pesanan yang cocok.</strong>
             <span>Ubah kata pencarian atau reset filter untuk melihat semua pesanan.</span>
             {filterAktif && (
-              <button
-                type="button"
-                className="btn btn-outline-brand btn-sm"
-                onClick={() => { setStatusFilter('semua'); setTipeFilter('semua'); setQuery(''); }}
-              >
+              <button type="button" className="btn btn-outline-brand btn-sm" onClick={() => { setStatusFilter('semua'); setTipeFilter('semua'); setQuery(''); }}>
                 Reset filter
               </button>
             )}
           </div>
-        ) : filtered.map((o) => (
-          <OrderCard
-            key={o.id}
-            o={o}
-            readOnly={readOnly}
-            busy={busyId === o.id}
-            onAction={handleAction}
-            onReceipt={setReceipt}
-          />
-        ))}
+        ) : (
+          <div className="card kasir-table-card">
+            <div className="table-responsive">
+              <table className="table kasir-table align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Kode / Invoice</th>
+                    <th className="d-none d-md-table-cell">Waktu</th>
+                    <th>Pelanggan / Tipe</th>
+                    <th className="d-none d-lg-table-cell">Item</th>
+                    <th className="text-end">Total</th>
+                    <th>Status</th>
+                    <th className="text-end">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((o) => (
+                    <OrderRow key={o.id} o={o} readOnly={readOnly} busy={busyId === o.id} onAction={handleAction} onDetail={setDetail} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
+      {detail && (
+        <OrderDetailModal
+          order={detail}
+          readOnly={readOnly}
+          busy={busyId === detail.id}
+          onAction={(o, action) => { handleAction(o, action); }}
+          onReceipt={(o) => { setReceipt(o); }}
+          onClose={() => setDetail(null)}
+        />
+      )}
       {receipt && <ReceiptModal order={receipt} onClose={() => setReceipt(null)} />}
     </StaffLayout>
   );

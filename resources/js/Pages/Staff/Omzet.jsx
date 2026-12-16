@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import StaffLayout from '../../Layouts/StaffLayout';
+import { jenisSeblakLabel as jenisLabel, labelStatusPesanan, labelStatusPembayaran, labelTipePesanan, levelLabel, rasaLabel } from '../../labels';
 
 const AUTO_REFRESH_MS = 30000;
 const REFRESH_KEYS = [
@@ -11,6 +12,8 @@ const REFRESH_KEYS = [
   'bulanan',
   'rekap_harian',
   'rekap_bulanan',
+  'transaksi_harian',
+  'transaksi_bulanan',
   'terlaris',
 ];
 
@@ -55,6 +58,113 @@ const fmtBulanPendek = (ym) => {
     : d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
 };
 
+const fmtDateTime = (value) => {
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+};
+
+const racikanDari = (o) => {
+  if (Array.isArray(o.racikan) && o.racikan.length) return o.racikan;
+  return [{
+    id: `lama-${o.id}`,
+    nama_orang: o.nama_pelanggan,
+    jenis_seblak: o.jenis_seblak,
+    kuah: o.kuah,
+    level: o.level,
+    rasa: o.rasa,
+    harga_subtotal: o.harga_subtotal,
+    harga_kuah: o.harga_kuah,
+    surcharge_level: o.surcharge_level,
+    tot_harga: o.tot_harga,
+    catatan: null,
+    details: o.details || [],
+  }];
+};
+const jumlahItem = (o) => racikanDari(o).reduce((s, r) => s + (r.details || []).reduce((n, d) => n + (Number(d.qty) || 0), 0), 0);
+const ringkasItem = (o) => {
+  const names = [];
+  racikanDari(o).forEach((r) => (r.details || []).forEach((d) => { if (d.nama_barang && !names.includes(d.nama_barang)) names.push(d.nama_barang); }));
+  const head = names.slice(0, 2).join(', ');
+  const more = names.length - 2;
+  return head ? `${head}${more > 0 ? ` +${more} lainnya` : ''}` : 'Tanpa topping';
+};
+
+function TransactionDetailModal({ order, onClose }) {
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', onKey); };
+  }, [onClose]);
+  if (!order) return null;
+  const o = order;
+  const daftar = racikanDari(o);
+  const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
+  return (
+    <div className="kasir-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="kasir-modal kasir-modal-wide" role="dialog" aria-modal="true" aria-labelledby="omzet-detail-title">
+        <div className="kasir-modal-head">
+          <div>
+            <span className="kasir-modal-eyebrow"><i className="bi bi-receipt" aria-hidden="true"></i> Detail Transaksi</span>
+            <h3 id="omzet-detail-title" className="mb-0">{o.kode}</h3>
+            <div className="kasir-modal-sub">
+              <span><i className="bi bi-person" aria-hidden="true"></i>{o.nama_pelanggan}</span>
+              <span><i className={`bi ${o.tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'}`} aria-hidden="true"></i>{labelTipePesanan(o)}</span>
+              <span><i className="bi bi-people" aria-hidden="true"></i>{jumlahOrang} orang</span>
+              <span><i className="bi bi-clock" aria-hidden="true"></i>{fmtDateTime(o.dibuat_pada)}</span>
+            </div>
+          </div>
+          <button type="button" className="kasir-modal-close" aria-label="Tutup detail" onClick={onClose}><i className="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
+        <div className="kasir-modal-body">
+          <div className="d-flex gap-2 flex-wrap mb-3">
+            <span className="badge text-bg-success">{labelStatusPembayaran(o.status_pembayaran)}</span>
+            <span className="badge text-bg-primary">{labelStatusPesanan(o.status_pesanan)}</span>
+            <span className="badge text-bg-light border text-dark">Total {rp(o.tot_harga)}</span>
+          </div>
+          {daftar.map((r, index) => (
+            <div className="kasir-person" key={r.id ?? index}>
+              <div className="kasir-person-head">
+                <span className="kasir-person-name"><i className="bi bi-person-circle" aria-hidden="true"></i>{r.nama_orang || `Orang ${index + 1}`}</span>
+                <span className="kasir-person-total">{rp(r.tot_harga)}</span>
+              </div>
+              <div className="kasir-recipe-grid">
+                <div className={`kasir-recipe${r.jenis_seblak ? '' : ' is-unknown'}`}><span>Jenis Seblak</span><strong>{jenisLabel(r.jenis_seblak)}</strong></div>
+                <div className="kasir-recipe"><span>Jenis Kuah</span><strong>{r.kuah?.nama || '-'}</strong></div>
+                <div className={`kasir-recipe${r.rasa ? '' : ' is-unknown'}`}><span>Rasa</span><strong>{rasaLabel(r.rasa)}</strong></div>
+                <div className="kasir-recipe is-level"><span>Level Pedas</span><strong><i className="bi bi-fire me-1" aria-hidden="true"></i>L{r.level} - {levelLabel(r.level)}</strong></div>
+              </div>
+              <div className="kasir-toppings">
+                <div className="kasir-block-label"><i className="bi bi-basket" aria-hidden="true"></i>Topping ({(r.details || []).length})</div>
+                <div className="kasir-topping-list">
+                  {(r.details || []).length === 0 ? <span className="text-secondary small">Belum ada topping.</span> : (r.details || []).map((d) => (
+                    <span className="kasir-topping" key={d.id}><span>{d.nama_barang}</span><b>x{d.qty}</b>{d.catatan && <em>{d.catatan}</em>}</span>
+                  ))}
+                </div>
+              </div>
+              <div className="kasir-receipt-person-sum mt-2">
+                <span>Subtotal {rp(r.harga_subtotal)}</span>
+                <span>Kuah {Number(r.harga_kuah) > 0 ? rp(r.harga_kuah) : 'Gratis'}</span>
+                {Number(r.surcharge_level) > 0 && <span>Level {rp(r.surcharge_level)}</span>}
+              </div>
+              {r.catatan && <div className="kasir-order-note mt-2"><i className="bi bi-chat-left-text" aria-hidden="true"></i><span><strong>Catatan {r.nama_orang}:</strong> {r.catatan}</span></div>}
+            </div>
+          ))}
+          {o.catatan && <div className="kasir-order-note"><i className="bi bi-chat-left-text" aria-hidden="true"></i><span><strong>Catatan pesanan:</strong> {o.catatan}</span></div>}
+          <div className="kasir-breakdown mt-3">
+            <span>Subtotal <strong>{rp(o.harga_subtotal)}</strong></span>
+            <span>Kuah <strong>{Number(o.harga_kuah) > 0 ? rp(o.harga_kuah) : 'Gratis'}</strong></span>
+            {Number(o.surcharge_level) > 0 && <span>Level <strong>{rp(o.surcharge_level)}</strong></span>}
+            <span className="ms-auto">Total <strong className="text-brand">{rp(o.tot_harga)}</strong></span>
+          </div>
+        </div>
+        <div className="kasir-modal-foot"><button type="button" className="btn btn-outline-secondary" onClick={onClose}>Tutup</button></div>
+      </div>
+    </div>
+  );
+}
+
 const hariIniIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -73,12 +183,14 @@ function KpiCard({ icon, label, value, foot, variant = '' }) {
   );
 }
 
-export default function Omzet({ staf, filters, hari_ini, bulan_ini, harian, bulanan, rekap_harian, rekap_bulanan, terlaris }) {
+export default function Omzet({ staf, filters, hari_ini, bulan_ini, harian, bulanan, rekap_harian, rekap_bulanan, transaksi_harian = [], transaksi_bulanan = [] }) {
   const [tanggal, setTanggal] = useState(filters?.tanggal || hariIniIso());
   const [bulan, setBulan] = useState(filters?.bulan || bulanIniYm());
   const [paused, setPaused] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [lastSync, setLastSync] = useState(() => new Date());
+  const [detail, setDetail] = useState(null);
+  const [tabTx, setTabTx] = useState('harian');
   const loadingTimer = useRef(null);
 
   const today = hariIniIso();
@@ -387,12 +499,7 @@ export default function Omzet({ staf, filters, hari_ini, bulan_ini, harian, bula
                         <td className="num">{angka(row.transaksi)}</td>
                         <td className="num">{rp(row.omzet)}</td>
                         <td className="omzet-col-aksi">
-                          <button
-                            type="button"
-                            className="omzet-mini-btn"
-                            onClick={() => pilihBulan(row.bulan)}
-                            disabled={aktif}
-                          >
+                          <button type="button" className="omzet-mini-btn" onClick={() => pilihBulan(row.bulan)} disabled={aktif}>
                             {aktif ? 'Dipilih' : 'Pilih'}
                           </button>
                         </td>
@@ -412,6 +519,90 @@ export default function Omzet({ staf, filters, hari_ini, bulan_ini, harian, bula
             </div>
           )}
         </section>
+
+        <section className="card kasir-panel" aria-labelledby="omzet-riwayat-title">
+          <div className="kasir-panel-head">
+            <div>
+              <h5 id="omzet-riwayat-title" className="mb-1">Riwayat Transaksi</h5>
+              <div className="small text-secondary">Klik baris untuk melihat rincian item/racikan per orang.</div>
+            </div>
+            <div className="kasir-filter-scroll" role="group" aria-label="Pilih periode riwayat">
+              <button type="button" className={`kasir-chip${tabTx === 'harian' ? ' is-active' : ''}`} onClick={() => setTabTx('harian')} aria-pressed={tabTx === 'harian'}>
+                <i className="bi bi-calendar-day" aria-hidden="true"></i>Harian
+                <span className="kasir-chip-count">{(transaksi_harian || []).length}</span>
+              </button>
+              <button type="button" className={`kasir-chip${tabTx === 'bulanan' ? ' is-active' : ''}`} onClick={() => setTabTx('bulanan')} aria-pressed={tabTx === 'bulanan'}>
+                <i className="bi bi-calendar-range" aria-hidden="true"></i>Bulanan
+                <span className="kasir-chip-count">{(transaksi_bulanan || []).length}</span>
+              </button>
+            </div>
+          </div>
+
+          {(() => {
+            const list = tabTx === 'harian' ? (transaksi_harian || []) : (transaksi_bulanan || []);
+            const labelPeriode = tabTx === 'harian' ? fmtTanggal(tanggal) : fmtBulan(bulan);
+            return (
+              <>
+                <div className="small text-secondary mb-2">
+                  {tabTx === 'harian' ? 'Tanggal' : 'Bulan'}: <strong>{labelPeriode}</strong> · {list.length} transaksi lunas
+                </div>
+                {list.length === 0 ? (
+                  <div className="kasir-empty">
+                    <i className="bi bi-inbox" aria-hidden="true"></i>
+                    <span>Belum ada transaksi lunas pada periode ini.</span>
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table className="table kasir-table align-middle mb-0">
+                      <thead>
+                        <tr>
+                          <th>Kode</th>
+                          <th className="d-none d-md-table-cell">Waktu</th>
+                          <th>Pelanggan / Tipe</th>
+                          <th className="d-none d-lg-table-cell">Item / Orang</th>
+                          <th className="text-end">Total</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {list.map((o) => {
+                          const daftar = racikanDari(o);
+                          const jOrang = Number(o.jumlah_orang) || daftar.length;
+                          return (
+                            <tr key={o.id} className="kasir-row" onClick={() => setDetail(o)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(o); } }} tabIndex={0} role="button" aria-label={`Lihat detail ${o.kode}`}>
+                              <td className="kasir-row-code">
+                                <strong>{o.kode}</strong>
+                                <div className="kasir-row-sub d-md-none">{fmtDateTime(o.dibuat_pada)}</div>
+                              </td>
+                              <td className="d-none d-md-table-cell">{fmtDateTime(o.dibuat_pada)}</td>
+                              <td>
+                                <span className="kasir-row-main">{o.nama_pelanggan}</span>
+                                <div className="kasir-row-sub"><i className={`bi ${o.tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'} me-1`} aria-hidden="true"></i>{labelTipePesanan(o)}</div>
+                              </td>
+                              <td className="d-none d-lg-table-cell">
+                                <span className="kasir-row-main">{jumlahItem(o)} item · {jOrang} orang</span>
+                                <div className="kasir-row-sub">{ringkasItem(o)}</div>
+                              </td>
+                              <td className="text-end"><strong className="text-brand">{rp(o.tot_harga)}</strong></td>
+                              <td>
+                                <div className="kasir-row-badges">
+                                  <span className="badge text-bg-success">Lunas</span>
+                                  <span className="badge text-bg-primary">{labelStatusPesanan(o.status_pesanan)}</span>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </section>
+
+        {detail && <TransactionDetailModal order={detail} onClose={() => setDetail(null)} />}
       </div>
     </StaffLayout>
   );

@@ -28,6 +28,8 @@ class OmzetController extends Controller
             'bulanan' => OmzetReport::bulanan($bulan),
             'rekap_harian' => OmzetReport::rekapHarian($tanggal),
             'rekap_bulanan' => OmzetReport::rekapBulanan((int) $bulan->year),
+            'transaksi_harian' => OmzetReport::transaksiHarian($tanggal),
+            'transaksi_bulanan' => OmzetReport::transaksiBulanan($bulan),
             'terlaris' => OmzetReport::terlarisBulan($bulan),
         ]);
     }

@@ -212,6 +212,38 @@ class OmzetReport
     }
 
     /**
+     * Daftar transaksi sah (lunas) pada satu hari, untuk riwayat omzet.
+     *
+     * @return Collection<int, Pesanan>
+     */
+    public static function transaksiHarian(CarbonInterface $tanggal, int $limit = 200): Collection
+    {
+        return self::sah()
+            ->with(['details', 'kuah', 'racikan.kuah', 'racikan.details'])
+            ->whereBetween('dibuat_pada', [$tanggal->copy()->startOfDay(), $tanggal->copy()->endOfDay()])
+            ->orderByDesc('dibuat_pada')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * Daftar transaksi sah (lunas) pada satu bulan, untuk riwayat omzet.
+     *
+     * @return Collection<int, Pesanan>
+     */
+    public static function transaksiBulanan(CarbonInterface $bulan, int $limit = 500): Collection
+    {
+        return self::sah()
+            ->with(['details', 'kuah', 'racikan.kuah', 'racikan.details'])
+            ->whereBetween('dibuat_pada', [$bulan->copy()->startOfMonth()->startOfDay(), $bulan->copy()->endOfMonth()->endOfDay()])
+            ->orderByDesc('dibuat_pada')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
      * Ringkasan satu periode. Bila batas null, seluruh transaksi sah dihitung
      * (dipakai untuk filter "Semua" pada halaman menu terlaris).
      *

@@ -23,8 +23,9 @@ class OmzetPageTest extends TestCase
         $this->travelTo(Carbon::create(2026, 12, 13, 10, 0, 0));
     }
 
-    public function test_omzet_page_is_available_to_kasir_admin_and_pemilik_but_not_dapur(): void
+    public function test_omzet_page_is_available_to_kasir_admin_and_pemilik_requires_staff_auth(): void
     {
+        // tanpa sesi diarahkan ke login.
         $this->get(route('omzet.index'))->assertRedirect(route('staff.login'));
 
         foreach (['kasir', 'admin', 'pemilik'] as $role) {
@@ -33,10 +34,6 @@ class OmzetPageTest extends TestCase
                 ->assertOk()
                 ->assertInertia(fn (Assert $page) => $page->component('Staff/Omzet'));
         }
-
-        $this->withSession($this->sesi('dapur'))
-            ->get(route('omzet.index'))
-            ->assertRedirect(route('dapur.index'));
     }
 
     public function test_omzet_only_counts_paid_orders_for_today_and_the_current_month(): void
@@ -208,7 +205,7 @@ class OmzetPageTest extends TestCase
                 'id' => $role === 'pemilik' ? 1 : 2,
                 'role' => $role,
                 'nama' => 'Staf '.ucfirst($role),
-                'table' => $role === 'pemilik' ? 'pengguna' : ($role === 'dapur' ? 'dapur' : $role),
+                'table' => $role === 'pemilik' ? 'pengguna' : $role,
             ],
         ];
     }

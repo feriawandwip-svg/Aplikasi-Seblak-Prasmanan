@@ -20,38 +20,125 @@ class MultiPersonOrderTest extends TestCase
         $this->seed();
     }
 
-    public function test_qr_takeaway_goes_straight_to_menu_with_takeaway_type(): void
+    public function test_qr_takeaway_menampilkan_form_awal_dengan_tipe_takeaway(): void
     {
         $this->get(route('customer.index', ['tipe' => 'takeaway']))
-            ->assertRedirect(route('customer.menu'));
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Customer/Index')
+                ->where('scan.qr', true)
+                ->where('scan.locked', true)
+                ->where('scan.sumber', 'QR Kasir')
+                ->where('prefill.tipe', 'takeaway')
+                ->where('prefill.meja', null));
 
         $this->assertSame('takeaway', session('sbl_tipe'));
         $this->assertNull(session('sbl_meja'));
+        $this->assertSame('takeaway', session('sbl_tipe_locked'));
+        $this->assertNull(session('sbl_meja_locked'));
 
         $this->get(route('customer.menu'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Customer/Menu')
+                ->where('scanLocked', true)
                 ->where('tipe', 'takeaway')
                 ->where('needsProfile', true)
                 ->where('orang', []));
     }
 
-    public function test_qr_meja_goes_straight_to_menu_with_table_number(): void
+    public function test_qr_meja_menampilkan_nomor_meja_read_only_di_form_awal(): void
     {
         $this->get(route('customer.index', ['meja' => 2]))
-            ->assertRedirect(route('customer.menu'));
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Customer/Index')
+                ->where('scan.qr', true)
+                ->where('scan.locked', true)
+                ->where('scan.sumber', 'QR Meja')
+                ->where('prefill.tipe', 'dine-in')
+                ->where('prefill.meja', 2));
 
         $this->assertSame('dine-in', session('sbl_tipe'));
         $this->assertSame(2, session('sbl_meja'));
+        $this->assertSame('dine-in', session('sbl_tipe_locked'));
+        $this->assertSame(2, session('sbl_meja_locked'));
 
         $this->get(route('customer.menu'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Customer/Menu')
+                ->where('scanLocked', true)
                 ->where('tipe', 'dine-in')
                 ->where('meja', 2)
                 ->where('needsProfile', true));
+    }
+
+    public function test_qr_takeaway_menolak_perubahan_tipe_saat_simpan_data(): void
+    {
+        $this->get(route('customer.index', ['tipe' => 'takeaway']));
+
+        $this->from(route('customer.index'))->post(route('customer.start'), [
+            'nama_panggilan' => 'Solo',
+            'tipe' => 'dine-in',
+            'meja' => 5,
+            'orang' => ['Solo'],
+        ])->assertRedirect(route('customer.index'))
+            ->assertSessionHasErrors('tipe');
+
+        $this->assertSame('takeaway', session('sbl_tipe'));
+        $this->assertNull(session('sbl_meja'));
+        $this->assertSame('takeaway', session('sbl_tipe_locked'));
+    }
+
+    public function test_qr_meja_menolak_perubahan_tipe_saat_simpan_data(): void
+    {
+        $this->get(route('customer.index', ['meja' => 2]));
+
+        $this->from(route('customer.index'))->post(route('customer.start'), [
+            'nama_panggilan' => 'Budi',
+            'tipe' => 'takeaway',
+            'meja' => null,
+            'orang' => ['Budi'],
+        ])->assertRedirect(route('customer.index'))
+            ->assertSessionHasErrors('tipe');
+
+        $this->assertSame('dine-in', session('sbl_tipe'));
+        $this->assertSame(2, session('sbl_meja'));
+        $this->assertSame('dine-in', session('sbl_tipe_locked'));
+        $this->assertSame(2, session('sbl_meja_locked'));
+    }
+
+    public function test_pembuatan_pesanan_memakai_kunci_qr_bukan_sesi_yang_diubah(): void
+    {
+        $this->get(route('customer.index', ['meja' => 2]));
+        $this->post(route('customer.start'), [
+            'nama_panggilan' => 'Budi',
+            'tipe' => 'dine-in',
+            'orang' => ['Budi'],
+        ])->assertRedirect(route('customer.menu'));
+
+        $pelangganId = session('sbl_pelanggan_id');
+
+        $this->withSession([
+            'sbl_pelanggan_id' => $pelangganId,
+            'sbl_nama' => 'Budi',
+            'sbl_panggilan' => 'Budi',
+            'sbl_orang' => ['Budi'],
+            'sbl_tipe' => 'takeaway',
+            'sbl_meja' => null,
+            'sbl_tipe_locked' => 'dine-in',
+            'sbl_meja_locked' => 2,
+            'sbl_qr' => true,
+        ])->postJson(route('customer.order.store'), [
+            'orang' => [
+                ['nama' => 'Budi', 'kuah_id' => 1, 'level' => 0, 'items' => [['id' => 1, 'qty' => 1]]],
+            ],
+        ])->assertCreated();
+
+        $pesanan = Pesanan::firstOrFail();
+        $this->assertSame('dine-in', $pesanan->tipe);
+        $this->assertSame(2, (int) $pesanan->no_meja);
     }
 
     public function test_menu_accepts_qr_parameters_directly(): void
@@ -237,7 +324,7 @@ class MultiPersonOrderTest extends TestCase
                 ->where('editData.jenisSeblak', 'nyemek'));
     }
 
-    public function test_kasir_and_dapur_receive_grouped_person_details(): void
+    public function test_kasir_receives_grouped_person_details_and_can_finish_order(): void
     {
         $this->post(route('customer.start'), [
             'tipe' => 'dine-in', 'meja' => 8, 'orang' => ['Budi', 'Ani'],
@@ -266,13 +353,10 @@ class MultiPersonOrderTest extends TestCase
         ])->post(route('kasir.lunas', $pesanan->id))->assertSessionHas('ok');
 
         $this->withSession([
-            'sbl_staf' => ['id' => 1, 'role' => 'dapur', 'nama' => 'Koki Uji', 'table' => 'dapur'],
-        ])->get(route('dapur.index'))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Staff/Dapur')
-                ->where('orders.0.racikan.0.nama_orang', 'Budi')
-                ->where('orders.0.racikan.1.nama_orang', 'Ani'));
+            'sbl_staf' => ['id' => 1, 'role' => 'kasir', 'nama' => 'Kasir Uji', 'table' => 'kasir'],
+        ])->post(route('kasir.selesai', $pesanan->id))->assertSessionHas('ok');
+
+        $this->assertSame('disajikan', $pesanan->refresh()->status_pesanan);
     }
 
     public function test_qr_page_exposes_takeaway_and_table_urls(): void
@@ -285,6 +369,45 @@ class MultiPersonOrderTest extends TestCase
                 ->component('Staff/Qr')
                 ->where('url', url('/menu?meja=1'))
                 ->where('urlTakeaway', url('/menu?tipe=takeaway')));
+    }
+
+    public function test_submit_satu_orang_memakai_nama_panggilan_sebagai_orang_pertama(): void
+    {
+        $this->post(route('customer.start'), [
+            'nama_panggilan' => 'Solo',
+            'tipe' => 'takeaway',
+        ])->assertRedirect(route('customer.menu'));
+
+        $this->assertSame('Solo', session('sbl_nama'));
+        $this->assertSame(['Solo'], session('sbl_orang'));
+        $this->assertSame('Solo', Pelanggan::firstOrFail()->nama_pelanggan);
+    }
+
+    public function test_nama_panggilan_tersimpan_tanpa_meja_manual_dan_dipakai_kasir(): void
+    {
+        $this->post(route('customer.start'), [
+            'nama_panggilan' => 'Mbak Rina',
+            'tipe' => 'dine-in',
+            'orang' => ['Budi', 'Ani'],
+        ])->assertRedirect(route('customer.menu'));
+
+        $this->assertSame('Mbak Rina', session('sbl_nama'));
+        $this->assertSame('Mbak Rina', session('sbl_panggilan'));
+        $this->assertSame(['Budi', 'Ani'], session('sbl_orang'));
+        $this->assertNull(session('sbl_meja'));
+        $this->assertSame('Mbak Rina', Pelanggan::firstOrFail()->nama_pelanggan);
+
+        $this->postJson(route('customer.order.store'), [
+            'orang' => [
+                ['nama' => 'Budi', 'kuah_id' => 1, 'level' => 0, 'items' => [['id' => 1, 'qty' => 1]]],
+                ['nama' => 'Ani', 'kuah_id' => 1, 'level' => 0, 'items' => [['id' => 2, 'qty' => 1]]],
+            ],
+        ])->assertCreated();
+
+        $pesanan = Pesanan::with('racikan')->firstOrFail();
+        $this->assertSame('Mbak Rina', $pesanan->nama_pelanggan);
+        $this->assertNull($pesanan->no_meja);
+        $this->assertSame(['Budi', 'Ani'], $pesanan->racikan->pluck('nama_orang')->all());
     }
 
     public function test_every_person_name_is_required_before_ordering(): void

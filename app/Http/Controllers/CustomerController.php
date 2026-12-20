@@ -23,31 +23,41 @@ class CustomerController extends Controller
 
     public function index(Request $request)
     {
-        // QR meja (`?meja=2`) maupun QR kasir (`?tipe=takeaway`) langsung
-        // membuka halaman menu supaya pelanggan bisa mengisi data di sana.
-        if ($this->terapkanScan($request)) {
-            return redirect()->route('customer.menu');
-        }
+        // QR meja (`?meja=2`) maupun QR kasir (`?tipe=takeaway`) membawa
+        // tipe/meja lewat sesi. Nomor meja tidak dipilih manual: form halaman
+        // awal menampilkannya sebagai info read-only dari hasil scan.
+        $this->terapkanScan($request);
+        $this->terapkanKunciKeSesi();
 
         $mejaList = Meja::where('aktif', 1)->orderBy('nomor_meja')->pluck('nomor_meja')->values();
+        $tipe = $this->tipeEfektif();
+        $meja = $this->mejaEfektif();
 
         return Inertia::render('Customer/Index', [
             'mejaList' => $mejaList,
+            'scan' => [
+                'qr' => (bool) session('sbl_qr'),
+                'locked' => $this->tipeTerkunci(),
+                'sumber' => $this->sumberScan(),
+                'tipe' => $tipe,
+                'meja' => $meja,
+            ],
             'prefill' => [
+                'panggilan' => session('sbl_panggilan') ?: session('sbl_nama'),
                 'nama' => session('sbl_nama'),
                 'orang' => $this->namaOrang(),
-                'tipe' => session('sbl_tipe', 'dine-in'),
-                'meja' => session('sbl_meja'),
+                'tipe' => $tipe,
+                'meja' => $meja,
             ],
         ]);
     }
 
     public function start(Request $request)
     {
-        $mejaList = Meja::where('aktif', 1)->pluck('nomor_meja')->all();
         $data = $request->validate([
+            'nama_panggilan' => 'nullable|string|max:80',
             'nama' => 'nullable|string|max:80',
-            'tipe' => 'required|in:dine-in,takeaway',
+            'tipe' => 'nullable|in:dine-in,takeaway',
             'meja' => 'nullable',
             'orang' => 'nullable|array|min:1|max:'.self::MAKS_ORANG,
             'orang.*' => 'nullable|string|max:80',
@@ -64,22 +74,43 @@ class CustomerController extends Controller
                 return back()->withErrors(['orang' => 'Semua nama orang wajib diisi.'])->withInput();
             }
         } else {
-            $nama = trim((string) ($data['nama'] ?? ''));
+            $nama = trim((string) ($data['nama'] ?? $data['nama_panggilan'] ?? ''));
             if ($nama === '') {
                 return back()->withErrors(['orang.0' => 'Nama pemesan wajib diisi.'])->withInput();
             }
             $orang = collect([$nama]);
         }
 
-        $tipe = $data['tipe'];
+        // Anti-bypass: tipe hasil QR tidak bisa diganti lewat payload form.
+        if ($this->tipeTerkunci()
+            && array_key_exists('tipe', $data)
+            && $data['tipe'] !== null
+            && $data['tipe'] !== $this->tipeEfektif()) {
+            return back()->withErrors(['tipe' => 'Tipe pesanan terkunci dari QR dan tidak dapat diubah.'])->withInput();
+        }
+
+        // Nama panggilan dipakai untuk struk/panggilan kasir. Field `nama`
+        // tetap diterima untuk kompatibilitas pemanggil lama.
+        $panggilan = trim((string) ($data['nama_panggilan'] ?? $data['nama'] ?? ''));
+        if ($panggilan === '') {
+            $panggilan = (string) $orang->first();
+        }
+
+        // Tanpa QR, input manual tetap dipakai; dengan QR, kunci session yang menang.
+        $tipe = $this->tipeTerkunci() ? $this->tipeEfektif() : ($data['tipe'] ?? 'dine-in');
         $noMeja = null;
         $idMeja = null;
         if ($tipe === 'dine-in') {
-            $noMeja = (int) ($data['meja'] ?? 0);
-            if (! $noMeja || ! in_array($noMeja, $mejaList, true)) {
-                return back()->withErrors(['meja' => 'Nomor meja wajib dipilih.'])->withInput();
+            $noMeja = $this->mejaEfektif();
+            // Fallback klien lama hanya dipakai bila tidak ada kunci QR.
+            if (! $noMeja && ! $this->tipeTerkunci()) {
+                $noMeja = (int) ($data['meja'] ?? 0);
             }
-            $idMeja = Meja::where('nomor_meja', $noMeja)->where('aktif', 1)->value('id');
+            if (! $noMeja || ! Meja::where('nomor_meja', $noMeja)->where('aktif', 1)->exists()) {
+                $noMeja = null;
+            } else {
+                $idMeja = Meja::where('nomor_meja', $noMeja)->where('aktif', 1)->value('id');
+            }
         }
 
         $idPelanggan = (int) session('sbl_pelanggan_id');
@@ -89,22 +120,31 @@ class CustomerController extends Controller
         if ($pelanggan) {
             // Simpan ulang data saat pelanggan menambah/mengurangi orang atau
             // mengganti tipe/meja di tengah pemesanan.
-            $pelanggan->update(['nama_pelanggan' => $orang->first(), 'id_meja' => $idMeja]);
+            $pelanggan->update(['nama_pelanggan' => $panggilan, 'id_meja' => $idMeja]);
         } else {
             $pelanggan = Pelanggan::create([
-                'nama_pelanggan' => $orang->first(),
+                'nama_pelanggan' => $panggilan,
                 'id_meja' => $idMeja,
             ]);
         }
 
         session([
             'sbl_pelanggan_id' => $pelanggan->id,
-            'sbl_nama' => $orang->first(),
+            'sbl_panggilan' => $panggilan,
+            'sbl_nama' => $panggilan,
             'sbl_orang' => $orang->all(),
             'sbl_jumlah_orang' => $orang->count(),
             'sbl_tipe' => $tipe,
             'sbl_meja' => $noMeja,
         ]);
+
+        // Pertahankan kunci setelah data pelanggan disimpan/diubah.
+        if ($this->tipeTerkunci()) {
+            session([
+                'sbl_tipe_locked' => $this->tipeEfektif(),
+                'sbl_meja_locked' => $tipe === 'dine-in' ? $noMeja : null,
+            ]);
+        }
 
         if ($transisiBaru) {
             $request->session()->regenerate();
@@ -118,6 +158,7 @@ class CustomerController extends Controller
         // Dukung tautan QR yang langsung menuju /menu?meja=… atau
         // /menu?tipe=takeaway tanpa melewati halaman awal.
         $this->terapkanScan($request);
+        $this->terapkanKunciKeSesi();
 
         if (! session()->has('sbl_tipe')) {
             return redirect()->route('customer.index');
@@ -151,13 +192,16 @@ class CustomerController extends Controller
 
         return Inertia::render('Customer/Menu', [
             'nama' => session('sbl_nama') ?: ($orang[0] ?? null),
+            'panggilan' => session('sbl_panggilan') ?: session('sbl_nama'),
             'orang' => $orang,
             'jumlahOrang' => count($orang),
             'needsProfile' => count($orang) === 0 || ! session()->has('sbl_pelanggan_id'),
             'qr' => (bool) session('sbl_qr'),
+            'scanLocked' => $this->tipeTerkunci(),
+            'scanSumber' => $this->sumberScan(),
             'mejaList' => Meja::where('aktif', 1)->orderBy('nomor_meja')->pluck('nomor_meja')->values(),
-            'tipe' => session('sbl_tipe'),
-            'meja' => session('sbl_meja'),
+            'tipe' => $this->tipeEfektif(),
+            'meja' => $this->mejaEfektif(),
             'kategori' => $menuByKategori,
             'kuahList' => $kuah->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'harga' => (float) $k->harga])->values(),
             'menuFlat' => $menuFlat,
@@ -174,9 +218,11 @@ class CustomerController extends Controller
 
         return Inertia::render('Customer/Checkout', [
             'nama' => session('sbl_nama'),
+            'panggilan' => session('sbl_panggilan') ?: session('sbl_nama'),
             'orang' => $this->namaOrang(),
-            'tipe' => session('sbl_tipe'),
-            'meja' => session('sbl_meja'),
+            'lockedTipe' => $this->tipeTerkunci() ? $this->tipeEfektif() : null,
+            'tipe' => $this->tipeEfektif(),
+            'meja' => $this->mejaEfektif(),
             'levelMap' => LevelPedas::pluck('surcharge', 'level'),
             'kuahList' => Kuah::where('aktif', 1)->orderBy('id')->get(['id', 'nama', 'harga'])
                 ->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'harga' => (float) $k->harga])
@@ -341,10 +387,10 @@ class CustomerController extends Controller
 
             $pertama = $racikan[0];
             $pesanan->update([
-                'nama_pelanggan' => $pertama['nama_orang'],
+                'nama_pelanggan' => session('sbl_nama') ?: $pertama['nama_orang'],
                 'jumlah_orang' => count($racikan),
-                'no_meja' => session('sbl_tipe') === 'dine-in' ? session('sbl_meja') : null,
-                'tipe' => session('sbl_tipe'),
+                'no_meja' => $this->mejaEfektif(),
+                'tipe' => $this->tipeEfektif(),
                 'id_kuah' => $pertama['id_kuah'],
                 'level' => $pertama['level'],
                 'jenis_seblak' => $pertama['jenis_seblak'],
@@ -394,10 +440,10 @@ class CustomerController extends Controller
                     $pesanan = Pesanan::create([
                         'kode' => $kode,
                         'id_pelanggan' => $idPelanggan,
-                        'nama_pelanggan' => $pertama['nama_orang'],
+                        'nama_pelanggan' => session('sbl_nama') ?: $pertama['nama_orang'],
                         'jumlah_orang' => count($racikan),
-                        'no_meja' => session('sbl_tipe') === 'dine-in' ? session('sbl_meja') : null,
-                        'tipe' => session('sbl_tipe'), 'metode_bayar' => 'tunai',
+                        'no_meja' => $this->mejaEfektif(),
+                        'tipe' => $this->tipeEfektif(), 'metode_bayar' => 'tunai',
                         'id_kuah' => $pertama['id_kuah'],
                         'level' => $pertama['level'],
                         'jenis_seblak' => $pertama['jenis_seblak'],
@@ -556,11 +602,71 @@ class CustomerController extends Controller
             return false;
         }
 
-        $request->session()->put('sbl_tipe', $mejaValid ? 'dine-in' : 'takeaway');
-        $request->session()->put('sbl_meja', $mejaValid ? $qrMeja : null);
+        $tipe = $mejaValid ? 'dine-in' : 'takeaway';
+        $meja = $mejaValid ? $qrMeja : null;
+
+        $request->session()->put('sbl_tipe', $tipe);
+        $request->session()->put('sbl_meja', $meja);
         $request->session()->put('sbl_qr', true);
 
+        // Kunci sumber scan dipertahankan sampai pesanan dibuat.
+        $request->session()->put('sbl_tipe_locked', $tipe);
+        $request->session()->put('sbl_meja_locked', $meja);
+
         return true;
+    }
+
+    private function tipeTerkunci(): bool
+    {
+        return in_array(session('sbl_tipe_locked'), ['dine-in', 'takeaway'], true);
+    }
+
+    private function tipeEfektif(): string
+    {
+        if ($this->tipeTerkunci()) {
+            return (string) session('sbl_tipe_locked');
+        }
+
+        return session('sbl_tipe') === 'takeaway' ? 'takeaway' : 'dine-in';
+    }
+
+    private function mejaEfektif(): ?int
+    {
+        if ($this->tipeEfektif() === 'takeaway') {
+            return null;
+        }
+
+        if ($this->tipeTerkunci()) {
+            $meja = session('sbl_meja_locked');
+
+            return $meja === null || $meja === '' ? null : (int) $meja;
+        }
+
+        $meja = session('sbl_meja');
+
+        return $meja ? (int) $meja : null;
+    }
+
+    private function sumberScan(): ?string
+    {
+        if (! $this->tipeTerkunci()) {
+            return null;
+        }
+
+        return $this->tipeEfektif() === 'takeaway' ? 'QR Kasir' : 'QR Meja';
+    }
+
+    /** Samakan session biasa dengan kunci QR sebelum dipakai view/checkout. */
+    private function terapkanKunciKeSesi(): void
+    {
+        if (! $this->tipeTerkunci()) {
+            return;
+        }
+
+        session([
+            'sbl_tipe' => $this->tipeEfektif(),
+            'sbl_meja' => $this->mejaEfektif(),
+        ]);
     }
 
     /**
@@ -590,6 +696,9 @@ class CustomerController extends Controller
         if (! session()->has('sbl_pelanggan_id') || ! session()->has('sbl_nama') || ! session()->has('sbl_tipe')) {
             abort(redirect()->route('customer.index'));
         }
+
+        // Jaga-jaga bila session biasa berubah: kunci QR tetap yang berlaku.
+        $this->terapkanKunciKeSesi();
     }
 
     private function isDuplicateKode(QueryException $e): bool

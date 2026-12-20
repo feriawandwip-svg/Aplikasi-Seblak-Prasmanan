@@ -1,31 +1,55 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
-const NAV_ITEMS = [
-  { href: '/kasir', label: 'Dasbor Kasir', icon: 'bi-house-door', roles: ['kasir', 'admin', 'pemilik'] },
-  { href: '/omzet', label: 'Omzet', icon: 'bi-graph-up-arrow', roles: ['kasir', 'admin', 'pemilik'] },
-  { href: '/menu-terlaris', label: 'Menu Terlaris', icon: 'bi-trophy', roles: ['kasir', 'admin', 'pemilik'] },
-  { href: '/dapur', label: 'Dapur', icon: 'bi-fire', roles: ['dapur', 'admin', 'pemilik'] },
-  { href: '/stok', label: 'Stok / Menu', icon: 'bi-basket', roles: ['kasir', 'admin', 'pemilik'] },
-  { href: '/qr', label: 'QR / Meja', icon: 'bi-qr-code', roles: ['kasir', 'admin', 'pemilik'] },
-  { href: '/password', label: 'Kata Sandi', icon: 'bi-lock', roles: ['kasir', 'dapur', 'admin', 'pemilik'] },
+const NAV_GROUPS = [
+  {
+    heading: 'Utama',
+    items: [
+      { href: '/kasir', label: 'Dasbor Kasir', icon: 'bi-speedometer2', roles: ['kasir', 'admin', 'pemilik'] },
+      { href: '/omzet', label: 'Omzet', icon: 'bi-graph-up-arrow', roles: ['kasir', 'admin', 'pemilik'] },
+      { href: '/menu-terlaris', label: 'Menu Terlaris', icon: 'bi-trophy', roles: ['kasir', 'admin', 'pemilik'] },
+      { href: '/owner/history', label: 'History Sistem', icon: 'bi-clock-history', roles: ['pemilik'] },
+    ],
+  },
+  {
+    heading: 'Manajemen',
+    items: [
+      { href: '/owner/karyawan', label: 'Karyawan & Bagian', icon: 'bi-people', roles: ['pemilik'] },
+    ],
+  },
+  {
+    heading: 'Operasional',
+    items: [
+      { href: '/stok', label: 'Stok / Menu', icon: 'bi-basket', roles: ['kasir', 'admin', 'pemilik'] },
+      { href: '/qr', label: 'QR / Meja', icon: 'bi-qr-code', roles: ['kasir', 'admin', 'pemilik'] },
+    ],
+  },
+  {
+    heading: 'Akun',
+    items: [
+      { href: '/password', label: 'Kata Sandi', icon: 'bi-lock', roles: ['kasir', 'admin', 'pemilik'] },
+    ],
+  },
 ];
 
-export default function StaffLayout({ children, title }) {
+export default function StaffLayout({ children, title, breadcrumb = null, topbar = null }) {
   const page = usePage();
   const { auth, flash, errors } = page.props;
   const staf = auth?.staff;
   const path = (page.url || '/').split('?')[0];
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [userOpen, setUserOpen] = useState(false);
 
   useEffect(() => {
     setMenuOpen(false);
+    setUserOpen(false);
   }, [path]);
 
   const mintaLogout = (e) => {
     e.preventDefault();
     setMenuOpen(false);
+    setUserOpen(false);
     setConfirmLogout(true);
   };
 
@@ -34,72 +58,143 @@ export default function StaffLayout({ children, title }) {
   };
 
   return (
-    <div className="staff-shell">
-      <aside className={`staff-sidebar${menuOpen ? ' is-open' : ''}`}>
-        <Link className="staff-brand" href={staf?.role === 'dapur' ? '/dapur' : '/kasir'}>
-          <span className="staff-brand-mark"><i className="bi bi-fire"></i></span>
-          <span>Seblak <strong>Prasmanan</strong></span>
-        </Link>
-
-        <nav className="staff-nav" aria-label="Navigasi staf">
-          {NAV_ITEMS.filter((item) => staf && item.roles.includes(staf.role)).map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`staff-nav-link${path === item.href ? ' active' : ''}`}
-            >
-              <i className={`bi ${item.icon}`} aria-hidden="true"></i>
-              <span>{item.label}</span>
-            </Link>
-          ))}
-          <button type="button" className="staff-nav-link staff-nav-logout" onClick={mintaLogout}>
-            <i className="bi bi-box-arrow-right" aria-hidden="true"></i>
-            <span>Keluar</span>
-          </button>
-        </nav>
-
-        <div className="staff-sidebar-foot">
-          <div className="staff-user-name">{staf?.nama}</div>
-          <div className="staff-user-role">{staf?.role}</div>
-        </div>
-      </aside>
-
-      {menuOpen && (
+    <div className={`staff-shell${menuOpen ? ' sb-sidenav-toggled' : ''}`}>
+      <nav className="sb-topnav" aria-label="Navigasi atas">
         <button
           type="button"
-          className="staff-sidebar-backdrop"
-          aria-label="Tutup menu"
-          onClick={() => setMenuOpen(false)}
-        />
-      )}
+          className="sb-topnav-toggle"
+          aria-label="Toggle sidebar"
+          aria-expanded={menuOpen}
+          aria-controls="staff-sidenav"
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          <i className="bi bi-list" aria-hidden="true"></i>
+        </button>
 
-      <div className="staff-main">
-        <header className="staff-topbar">
+        <Link className="sb-topnav-brand" href="/kasir">
+          <span className="sb-brand-mark" aria-hidden="true"><i className="bi bi-fire"></i></span>
+          <span>Seblak Prasmanan</span>
+        </Link>
+
+        <div className="sb-topnav-search">
+          {topbar}
+        </div>
+
+        <div className="sb-topnav-user">
           <button
             type="button"
-            className="staff-menu-btn"
-            aria-label="Buka menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((v) => !v)}
+            className="sb-user-btn"
+            aria-haspopup="menu"
+            aria-expanded={userOpen}
+            onClick={() => setUserOpen((v) => !v)}
           >
-            <i className="bi bi-list"></i>
+            <span className="sb-user-avatar" aria-hidden="true"><i className="bi bi-person-circle"></i></span>
+            <span className="sb-user-meta">
+              <span className="sb-user-name">{staf?.nama || 'Staf'}</span>
+              <span className="sb-user-role">{staf?.role || '-'}</span>
+            </span>
+            <i className={`bi ${userOpen ? 'bi-chevron-up' : 'bi-chevron-down'} sb-user-caret`} aria-hidden="true"></i>
           </button>
-          <span className="staff-topbar-brand">Seblak Prasmanan</span>
-          <span className="staff-topbar-user">{staf?.nama} <span>({staf?.role})</span></span>
-        </header>
-
-        <main className="staff-content">
-          {title && <h1 className="staff-page-title">{title}</h1>}
-          {flash?.welcome && <div className="alert alert-success">{flash.welcome}</div>}
-          {flash?.ok && <div className="alert alert-success">{flash.ok}</div>}
-          {flash?.error && <div className="alert alert-danger">{flash.error}</div>}
-          {Object.keys(errors || {}).length > 0 && (
-            <div className="alert alert-danger">
-              <ul className="mb-0 ps-3">{Object.values(errors).map((e, i) => <li key={i}>{e}</li>)}</ul>
+          {userOpen && (
+            <div className="sb-user-menu" role="menu" aria-label="Menu pengguna">
+              <div className="sb-user-menu-head">
+                <div className="sb-user-menu-name">{staf?.nama}</div>
+                <div className="sb-user-menu-role">Masuk sebagai {staf?.role}</div>
+              </div>
+              <button type="button" className="sb-user-menu-item is-danger" role="menuitem" onClick={mintaLogout}>
+                <i className="bi bi-box-arrow-right" aria-hidden="true"></i>
+                <span>Keluar</span>
+              </button>
             </div>
           )}
-          {children}
-        </main>
+        </div>
+      </nav>
+
+      <div className="sb-layout">
+        <aside id="staff-sidenav" className={`sb-sidenav${menuOpen ? ' is-open' : ''}`}>
+          <div className="sb-sidenav-menu">
+            <nav className="sb-sidenav-nav" aria-label="Navigasi staf">
+              {NAV_GROUPS.map((group) => {
+                const visible = group.items.filter((item) => staf && item.roles.includes(staf.role));
+                if (visible.length === 0) return null;
+                return (
+                  <div className="sb-sidenav-section" key={group.heading}>
+                    <div className="sb-sidenav-heading">{group.heading}</div>
+                    {visible.map((item) => (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={`sb-sidenav-link${path === item.href ? ' active' : ''}`}
+                      >
+                        <span className="sb-nav-link-icon"><i className={`bi ${item.icon}`} aria-hidden="true"></i></span>
+                        <span>{item.label}</span>
+                      </Link>
+                    ))}
+                  </div>
+                );
+              })}
+              <div className="sb-sidenav-section">
+                <div className="sb-sidenav-heading">Sesi</div>
+                <button type="button" className="sb-sidenav-link sb-sidenav-logout" onClick={mintaLogout}>
+                  <span className="sb-nav-link-icon"><i className="bi bi-box-arrow-right" aria-hidden="true"></i></span>
+                  <span>Keluar</span>
+                </button>
+              </div>
+            </nav>
+          </div>
+          <div className="sb-sidenav-footer">
+            <div className="sb-sidenav-footer-label">Masuk sebagai:</div>
+            <div className="sb-sidenav-footer-name">{staf?.nama || '-'}</div>
+          </div>
+        </aside>
+
+        {menuOpen && (
+          <button
+            type="button"
+            className="sb-sidenav-backdrop"
+            aria-label="Tutup menu"
+            onClick={() => setMenuOpen(false)}
+          />
+        )}
+
+        <div className="sb-main">
+          <main className="sb-content">
+            {title && (
+              <div className="sb-page-header">
+                <div>
+                  <h1 className="sb-page-title">{title}</h1>
+                  {breadcrumb ? (
+                    <ol className="sb-breadcrumb" aria-label="Breadcrumb">
+                      {breadcrumb.map((item, idx) => (
+                        <li key={`${item.label}-${idx}`} className={`sb-breadcrumb-item${item.href ? '' : ' active'}`}>
+                          {item.href ? <Link href={item.href}>{item.label}</Link> : <span>{item.label}</span>}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <ol className="sb-breadcrumb" aria-label="Breadcrumb">
+                      <li className="sb-breadcrumb-item"><Link href="/kasir">Dasbor</Link></li>
+                      <li className="sb-breadcrumb-item active"><span>{title}</span></li>
+                    </ol>
+                  )}
+                </div>
+              </div>
+            )}
+            {flash?.welcome && <div className="alert alert-success sb-alert" role="status">{flash.welcome}</div>}
+            {flash?.ok && <div className="alert alert-success sb-alert" role="status">{flash.ok}</div>}
+            {flash?.error && <div className="alert alert-danger sb-alert" role="alert">{flash.error}</div>}
+            {Object.keys(errors || {}).length > 0 && (
+              <div className="alert alert-danger sb-alert" role="alert">
+                <ul className="mb-0 ps-3">{Object.values(errors).map((e, i) => <li key={i}>{e}</li>)}</ul>
+              </div>
+            )}
+            {children}
+          </main>
+          <footer className="sb-footer">
+            <span>Seblak Prasmanan</span>
+            <span className="sb-footer-muted">Panel operasional staf</span>
+          </footer>
+        </div>
       </div>
 
       {confirmLogout && (

@@ -124,6 +124,7 @@ const ringkasItem = (o) => {
 
 function OrderRow({ o, readOnly, busy, onAction, onDetail }) {
   const isPending = o.status_pembayaran === 'pending' && o.status_pesanan === 'baru';
+  const isDiproses = o.status_pesanan === 'disetujui_kasir';
   const daftar = racikanDari(o);
   const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
   const qty = jumlahItem(o);
@@ -162,6 +163,10 @@ function OrderRow({ o, readOnly, busy, onAction, onDetail }) {
               <i className="bi bi-x-circle" aria-hidden="true"></i>
             </button>
           </div>
+        ) : !readOnly && isDiproses ? (
+          <button type="button" className="btn btn-success btn-sm" disabled={busy} onClick={() => onAction(o, 'selesai')} title="Tandai selesai">
+            <i className="bi bi-check2-all" aria-hidden="true"></i><span className="d-none d-xl-inline ms-1">{busy ? '...' : 'Selesai'}</span>
+          </button>
         ) : (
           <span className="btn btn-outline-secondary btn-sm kasir-row-detail-hint"><i className="bi bi-chevron-right" aria-hidden="true"></i></span>
         )}
@@ -181,6 +186,7 @@ function OrderDetailModal({ order, onClose, readOnly, busy, onAction, onReceipt 
 
   const o = order;
   const isPending = o.status_pembayaran === 'pending' && o.status_pesanan === 'baru';
+  const isDiproses = o.status_pesanan === 'disetujui_kasir';
   const daftar = racikanDari(o);
   const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
   const kuahHarga = Number(o.harga_kuah) || 0;
@@ -194,7 +200,7 @@ function OrderDetailModal({ order, onClose, readOnly, busy, onAction, onReceipt 
             <span className="kasir-modal-eyebrow"><i className="bi bi-receipt" aria-hidden="true"></i> Detail Pesanan</span>
             <h3 id="kasir-detail-title" className="mb-0">{o.kode}</h3>
             <div className="kasir-modal-sub">
-              <span><i className="bi bi-person" aria-hidden="true"></i>{o.nama_pelanggan}</span>
+              <span><i className="bi bi-person" aria-hidden="true"></i>Nama panggilan: {o.nama_pelanggan}</span>
               <span><i className={`bi ${o.tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'}`} aria-hidden="true"></i>{labelTipePesanan(o)}</span>
               <span><i className="bi bi-people" aria-hidden="true"></i>{jumlahOrang} orang</span>
               <span><i className="bi bi-clock" aria-hidden="true"></i>{fmtDateTime(o.dibuat_pada)}</span>
@@ -260,6 +266,9 @@ function OrderDetailModal({ order, onClose, readOnly, busy, onAction, onReceipt 
               <button type="button" className="btn btn-brand" disabled={busy} onClick={() => onAction(o, 'lunas')}><i className="bi bi-check2-circle me-1" aria-hidden="true"></i>{busy ? 'Memproses...' : 'Konfirmasi Lunas & Proses'}</button>
             </>
           )}
+          {!readOnly && isDiproses && (
+            <button type="button" className="btn btn-success" disabled={busy} onClick={() => onAction(o, 'selesai')}><i className="bi bi-check2-all me-1" aria-hidden="true"></i>{busy ? 'Memproses...' : 'Tandai Selesai'}</button>
+          )}
         </div>
       </div>
     </div>
@@ -311,7 +320,7 @@ function ReceiptModal({ order, onClose }) {
           </div>
 
           <div className="kasir-receipt-meta">
-            <div><span>Pelanggan</span><strong>{o.nama_pelanggan}</strong></div>
+            <div><span>Nama Panggilan</span><strong>{o.nama_pelanggan}</strong></div>
             <div><span>Jumlah Orang</span><strong>{jumlahOrang}</strong></div>
             <div><span>Penyajian</span><strong>{labelTipePesanan(o)}</strong></div>
             <div><span>Pembayaran</span><strong>{labelStatusPembayaran(o.status_pembayaran)}</strong></div>
@@ -466,160 +475,207 @@ export default function Kasir({ staf, pending, lunas, batal, kpi }) {
   const filterAktif = statusFilter !== 'semua' || tipeFilter !== 'semua' || query.trim() !== '';
 
   return (
-    <StaffLayout title="Dasbor Kasir">
+    <StaffLayout
+      title="Dasbor Kasir"
+      breadcrumb={[
+        { label: 'Dasbor', href: '/kasir' },
+        { label: 'Kasir' },
+      ]}
+      topbar={(
+        <div className="sb-topbar-search-wrap">
+          <div className="sb-topbar-search">
+            <i className="bi bi-search" aria-hidden="true"></i>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari nama, kode, atau nomor meja..."
+              aria-label="Cari pesanan"
+            />
+            {query && (
+              <button type="button" className="sb-topbar-search-clear" aria-label="Hapus pencarian" onClick={() => setQuery('')}>
+                <i className="bi bi-x-lg" aria-hidden="true"></i>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    >
       <Head title="Kasir" />
 
-      <div className="kasir-page">
-        <div className="kasir-subline">
-          <span><i className="bi bi-person-badge" aria-hidden="true"></i>{staf?.nama} · {staf?.role}</span>
-          {readOnly && <span className="kasir-readonly"><i className="bi bi-eye" aria-hidden="true"></i>Mode baca saja</span>}
+      <div className="kasir-page sb-kasir">
+        <div className="sb-page-sub">
+          <span className="sb-page-sub-item"><i className="bi bi-person-badge" aria-hidden="true"></i>{staf?.nama} · {staf?.role}</span>
+          {readOnly && <span className="sb-readonly-pill"><i className="bi bi-eye" aria-hidden="true"></i>Mode baca saja</span>}
+          <span className="sb-page-sub-item sb-page-sub-muted"><i className="bi bi-clock-history" aria-hidden="true"></i>Ringkasan hari ini</span>
         </div>
 
-        <section className="card kasir-toolbar" aria-label="Pencarian, filter, dan pembaruan data">
-          <div className="kasir-toolbar-top">
-            <div className="kasir-sync">
-              <span className="kasir-sync-status">
-                <span className={`kasir-sync-dot${paused ? ' is-paused' : ' is-live'}`} aria-hidden="true"></span>
-                {paused ? 'Auto-refresh dijeda' : `Auto-refresh ${AUTO_REFRESH_MS / 1000} dtk`}
-                <span className="kasir-sync-sep">·</span>
-                Diperbarui {fmtTime(lastSync)}
-              </span>
-              <button type="button" className="kasir-sync-btn" onClick={reloadDashboard} disabled={refreshing}>
-                <i className={`bi ${refreshing ? 'bi-arrow-repeat is-spinning' : 'bi-arrow-clockwise'}`} aria-hidden="true"></i>
-                {refreshing ? 'Memuat…' : 'Refresh'}
-              </button>
-              <button type="button" className={`kasir-sync-btn${paused ? ' is-paused' : ''}`} onClick={() => setPaused((v) => !v)}>
-                <i className={`bi ${paused ? 'bi-play-fill' : 'bi-pause-fill'}`} aria-hidden="true"></i>
-                {paused ? 'Lanjutkan' : 'Jeda'}
+        <div className="row g-3 sb-kpi-row">
+          <div className="col-xl-4 col-md-6">
+            <div className="card sb-kpi-card sb-kpi-warning h-100">
+              <div className="card-body sb-kpi-body">
+                <div className="sb-kpi-main">
+                  <div className="sb-kpi-label">Menunggu Konfirmasi</div>
+                  <div className="sb-kpi-value">{kpi.menunggu}</div>
+                  <div className="sb-kpi-note">pesanan baru hari ini</div>
+                </div>
+                <div className="sb-kpi-icon" aria-hidden="true"><i className="bi bi-hourglass-split"></i></div>
+              </div>
+              <button type="button" className="card-footer sb-kpi-footer" onClick={() => setStatusFilter('menunggu')}>
+                <span>Lihat Pesanan</span>
+                <i className="bi bi-chevron-right" aria-hidden="true"></i>
               </button>
             </div>
-
-            <div className="kasir-search">
-              <i className="bi bi-search" aria-hidden="true"></i>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Cari nama pelanggan, kode, atau nomor meja…"
-                aria-label="Cari pesanan"
-              />
-              {query && (
-                <button type="button" className="kasir-search-clear" aria-label="Hapus pencarian" onClick={() => setQuery('')}>
-                  <i className="bi bi-x-lg" aria-hidden="true"></i>
-                </button>
-              )}
-            </div>
           </div>
-
-          <div className="kasir-filter-row">
-            <div className="kasir-filter-scroll" role="group" aria-label="Filter status pesanan">
-              {STATUS_FILTERS.map((f) => (
-                <button
-                  type="button"
-                  key={f.id}
-                  className={`kasir-chip${statusFilter === f.id ? ' is-active' : ''}`}
-                  onClick={() => setStatusFilter(f.id)}
-                  aria-pressed={statusFilter === f.id}
-                >
-                  <i className={`bi ${f.icon}`} aria-hidden="true"></i>{f.label}
-                  <span className="kasir-chip-count">{counts[f.id] ?? 0}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="kasir-filter-row kasir-filter-row-tipe">
-            <div className="kasir-filter-scroll" role="group" aria-label="Filter tipe penyajian">
-              {TIPE_FILTERS.map((f) => (
-                <button
-                  type="button"
-                  key={f.id}
-                  className={`kasir-chip is-tipe${tipeFilter === f.id ? ' is-active' : ''}`}
-                  onClick={() => setTipeFilter(f.id)}
-                  aria-pressed={tipeFilter === f.id}
-                >
-                  <i className={`bi ${f.icon}`} aria-hidden="true"></i>{f.label}
-                </button>
-              ))}
-            </div>
-            {filterAktif && (
-              <button
-                type="button"
-                className="kasir-reset"
-                onClick={() => { setStatusFilter('semua'); setTipeFilter('semua'); setQuery(''); }}
-              >
-                <i className="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Reset
+          <div className="col-xl-4 col-md-6">
+            <div className="card sb-kpi-card sb-kpi-primary h-100">
+              <div className="card-body sb-kpi-body">
+                <div className="sb-kpi-main">
+                  <div className="sb-kpi-label">Sedang Diproses</div>
+                  <div className="sb-kpi-value">{kpi.diproses}</div>
+                  <div className="sb-kpi-note">sedang disiapkan hari ini</div>
+                </div>
+                <div className="sb-kpi-icon" aria-hidden="true"><i className="bi bi-fire"></i></div>
+              </div>
+              <button type="button" className="card-footer sb-kpi-footer" onClick={() => setStatusFilter('diproses')}>
+                <span>Lihat Pesanan</span>
+                <i className="bi bi-chevron-right" aria-hidden="true"></i>
               </button>
-            )}
+            </div>
           </div>
-        </section>
-
-        <div className="kasir-kpi-grid">
-          <div className="kasir-kpi is-pending">
-            <span className="kasir-kpi-icon"><i className="bi bi-hourglass-split" aria-hidden="true"></i></span>
-            <span className="kasir-kpi-label">Menunggu Konfirmasi</span>
-            <span className="kasir-kpi-value">{kpi.menunggu}</span>
-            <span className="kasir-kpi-foot">pesanan hari ini</span>
-          </div>
-          <div className="kasir-kpi is-progress">
-            <span className="kasir-kpi-icon"><i className="bi bi-fire" aria-hidden="true"></i></span>
-            <span className="kasir-kpi-label">Sedang Diproses</span>
-            <span className="kasir-kpi-value">{kpi.diproses}</span>
-            <span className="kasir-kpi-foot">disiapkan dapur hari ini</span>
-          </div>
-          <div className="kasir-kpi is-done">
-            <span className="kasir-kpi-icon"><i className="bi bi-check2-circle" aria-hidden="true"></i></span>
-            <span className="kasir-kpi-label">Selesai</span>
-            <span className="kasir-kpi-value">{kpi.selesai}</span>
-            <span className="kasir-kpi-foot">disajikan hari ini</span>
+          <div className="col-xl-4 col-md-12">
+            <div className="card sb-kpi-card sb-kpi-success h-100">
+              <div className="card-body sb-kpi-body">
+                <div className="sb-kpi-main">
+                  <div className="sb-kpi-label">Selesai</div>
+                  <div className="sb-kpi-value">{kpi.selesai}</div>
+                  <div className="sb-kpi-note">selesai disajikan hari ini</div>
+                </div>
+                <div className="sb-kpi-icon" aria-hidden="true"><i className="bi bi-check2-circle"></i></div>
+              </div>
+              <button type="button" className="card-footer sb-kpi-footer" onClick={() => setStatusFilter('selesai')}>
+                <span>Lihat Pesanan</span>
+                <i className="bi bi-chevron-right" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="kasir-list-head">
-          <div>
-            <h4 className="mb-0">Daftar Pesanan</h4>
-            <span className="small text-secondary">
-              Menampilkan {filtered.length} dari {allOrders.length} pesanan terbaru{filterAktif ? ' (terfilter)' : ''}
-            </span>
+        <div className="card sb-panel">
+          <div className="card-header sb-panel-header">
+            <div className="sb-panel-title">
+              <i className="bi bi-table" aria-hidden="true"></i>
+              <span>Daftar Pesanan</span>
+            </div>
+            <div className="sb-panel-meta">
+              <span className="sb-panel-count">Menampilkan {filtered.length} dari {allOrders.length} pesanan terbaru</span>
+              <span className="sb-total-chip"><i className="bi bi-receipt-cutoff" aria-hidden="true"></i>{kpi.total_hari_ini} pesanan hari ini</span>
+            </div>
           </div>
-          <span className="kasir-total-chip"><i className="bi bi-receipt-cutoff" aria-hidden="true"></i>{kpi.total_hari_ini} pesanan hari ini</span>
-        </div>
 
-        {filtered.length === 0 ? (
-          <div className="card kasir-empty-card">
-            <i className="bi bi-inbox" aria-hidden="true"></i>
-            <strong>Tidak ada pesanan yang cocok.</strong>
-            <span>Ubah kata pencarian atau reset filter untuk melihat semua pesanan.</span>
-            {filterAktif && (
-              <button type="button" className="btn btn-outline-brand btn-sm" onClick={() => { setStatusFilter('semua'); setTipeFilter('semua'); setQuery(''); }}>
-                Reset filter
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="card kasir-table-card">
-            <div className="table-responsive">
-              <table className="table kasir-table align-middle mb-0">
-                <thead>
-                  <tr>
-                    <th>Kode / Invoice</th>
-                    <th className="d-none d-md-table-cell">Waktu</th>
-                    <th>Pelanggan / Tipe</th>
-                    <th className="d-none d-lg-table-cell">Item</th>
-                    <th className="text-end">Total</th>
-                    <th>Status</th>
-                    <th className="text-end">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((o) => (
-                    <OrderRow key={o.id} o={o} readOnly={readOnly} busy={busyId === o.id} onAction={handleAction} onDetail={setDetail} />
+          <div className="card-body sb-panel-body">
+            <div className="sb-toolbar">
+              <div className="sb-toolbar-top">
+                <div className="sb-sync">
+                  <span className="sb-sync-status">
+                    <span className={`sb-sync-dot${paused ? ' is-paused' : ' is-live'}`} aria-hidden="true"></span>
+                    {paused ? 'Auto-refresh dijeda' : `Auto-refresh ${AUTO_REFRESH_MS / 1000} dtk`}
+                    <span className="sb-sync-sep">·</span>
+                    Diperbarui {fmtTime(lastSync)}
+                  </span>
+                  <button type="button" className="sb-sync-btn" onClick={reloadDashboard} disabled={refreshing}>
+                    <i className={`bi ${refreshing ? 'bi-arrow-repeat sb-spin' : 'bi-arrow-clockwise'}`} aria-hidden="true"></i>
+                    {refreshing ? 'Memuat...' : 'Muat ulang'}
+                  </button>
+                  <button type="button" className={`sb-sync-btn${paused ? ' is-paused' : ''}`} onClick={() => setPaused((v) => !v)}>
+                    <i className={`bi ${paused ? 'bi-play-fill' : 'bi-pause-fill'}`} aria-hidden="true"></i>
+                    {paused ? 'Lanjutkan' : 'Jeda'}
+                  </button>
+                </div>
+                {filterAktif && (
+                  <button
+                    type="button"
+                    className="sb-reset-btn"
+                    onClick={() => { setStatusFilter('semua'); setTipeFilter('semua'); setQuery(''); }}
+                  >
+                    <i className="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Reset filter
+                  </button>
+                )}
+              </div>
+
+              <div className="sb-filter-row">
+                <div className="sb-filter-label"><i className="bi bi-funnel" aria-hidden="true"></i>Status</div>
+                <div className="sb-filter-scroll" role="group" aria-label="Filter status pesanan">
+                  {STATUS_FILTERS.map((f) => (
+                    <button
+                      type="button"
+                      key={f.id}
+                      className={`sb-filter-btn${statusFilter === f.id ? ' is-active' : ''}`}
+                      onClick={() => setStatusFilter(f.id)}
+                      aria-pressed={statusFilter === f.id}
+                    >
+                      <i className={`bi ${f.icon}`} aria-hidden="true"></i>
+                      <span>{f.label}</span>
+                      <span className="sb-filter-count">{counts[f.id] ?? 0}</span>
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              </div>
+
+              <div className="sb-filter-row">
+                <div className="sb-filter-label"><i className="bi bi-layout-three-columns" aria-hidden="true"></i>Tipe</div>
+                <div className="sb-filter-scroll" role="group" aria-label="Filter tipe penyajian">
+                  {TIPE_FILTERS.map((f) => (
+                    <button
+                      type="button"
+                      key={f.id}
+                      className={`sb-filter-btn is-soft${tipeFilter === f.id ? ' is-active' : ''}`}
+                      onClick={() => setTipeFilter(f.id)}
+                      aria-pressed={tipeFilter === f.id}
+                    >
+                      <i className={`bi ${f.icon}`} aria-hidden="true"></i>
+                      <span>{f.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
+
+            {filtered.length === 0 ? (
+              <div className="sb-empty">
+                <div className="sb-empty-icon" aria-hidden="true"><i className="bi bi-inbox"></i></div>
+                <strong>Tidak ada pesanan yang cocok.</strong>
+                <span>Ubah kata pencarian atau reset filter untuk melihat semua pesanan.</span>
+                {filterAktif && (
+                  <button type="button" className="btn btn-outline-brand btn-sm" onClick={() => { setStatusFilter('semua'); setTipeFilter('semua'); setQuery(''); }}>
+                    Reset filter
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="table-responsive sb-table-wrap">
+                <table className="table table-bordered table-hover align-middle sb-table mb-0">
+                  <thead>
+                    <tr>
+                      <th>Kode / Invoice</th>
+                      <th className="d-none d-md-table-cell">Waktu</th>
+                      <th>Pelanggan / Tipe</th>
+                      <th className="d-none d-lg-table-cell">Item</th>
+                      <th className="text-end">Total</th>
+                      <th>Status</th>
+                      <th className="text-end">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((o) => (
+                      <OrderRow key={o.id} o={o} readOnly={readOnly} busy={busyId === o.id} onAction={handleAction} onDetail={setDetail} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       {detail && (

@@ -23,9 +23,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // Batasi percobaan login per kombinasi IP + nama pengguna agar kasir dan
-        // dapur di jaringan yang sama tidak saling memblokir, sambil tetap
-        // menjaga proteksi brute force lewat batas agregat per IP.
+        // Batasi percobaan login per kombinasi IP + nama pengguna agar
+        // beberapa perangkat di jaringan yang sama tidak saling memblokir,
+        // sambil tetap menjaga proteksi brute force lewat batas agregat per IP.
         RateLimiter::for('staff-login', function (Request $request) {
             $input = $request->input('username');
             $username = is_string($input) ? Str::lower($input) : '';

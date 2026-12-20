@@ -10,7 +10,16 @@ class Kasir extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['nama_kasir', 'username', 'password'];
+    protected $fillable = ['kode_karyawan', 'nama_kasir', 'kontak', 'bagian_id', 'username', 'password', 'aktif'];
 
     protected $hidden = ['password'];
+
+    protected $casts = [
+        'aktif' => 'boolean',
+    ];
+
+    public function bagian()
+    {
+        return $this->belongsTo(Bagian::class, 'bagian_id');
+    }
 }

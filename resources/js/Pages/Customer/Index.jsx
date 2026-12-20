@@ -2,7 +2,7 @@ import { Head } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import CustomerProfileForm from '../../Components/CustomerProfileForm';
 
-export default function Index({ mejaList, prefill }) {
+export default function Index({ mejaList, prefill, scan = { qr: false } }) {
   return (
     <AppLayout>
       <Head title="Mulai Pesan" />
@@ -18,7 +18,7 @@ export default function Index({ mejaList, prefill }) {
               <CustomerProfileForm
                 mejaList={mejaList}
                 initial={prefill}
-                scan={{ qr: false }}
+                scan={scan}
                 submitLabel="Lanjut Pilih Menu"
               />
             </div>

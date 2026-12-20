@@ -38,8 +38,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                // Utamakan identitas yang sudah dipilih middleware sesuai route
-                // (mis. dapur pada /dapur) agar peran yang tampil selalu tepat.
+                // Utamakan identitas yang sudah dipilih middleware sesuai route.
                 'staff' => fn () => $request->attributes->get('staf')
                     ?: $request->session()->get('sbl_staf'),
             ],

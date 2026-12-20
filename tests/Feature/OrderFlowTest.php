@@ -159,7 +159,7 @@ class OrderFlowTest extends TestCase
         $this->assertSame($this->sequence($lastKode) + 1, $this->sequence($newKode));
     }
 
-    public function test_kasir_can_confirm_payment_and_dapur_can_finish_the_order(): void
+    public function test_kasir_can_confirm_payment_and_finish_the_order(): void
     {
         $this->startCustomer();
         $this->placeOrder();
@@ -174,13 +174,12 @@ class OrderFlowTest extends TestCase
         $this->assertSame('disetujui_kasir', $pesanan->status_pesanan);
         $this->assertSame(1, (int) $pesanan->id_kasir);
 
-        $this->actingAsStaff('dapur')
-            ->post(route('dapur.selesai', $pesanan->id))
+        $this->actingAsStaff('kasir')
+            ->post(route('kasir.selesai', $pesanan->id))
             ->assertSessionHas('ok');
 
         $pesanan->refresh();
         $this->assertSame('disajikan', $pesanan->status_pesanan);
-        $this->assertSame(1, (int) $pesanan->id_dapur);
         $this->assertDatabaseCount('pesanan_log', 3);
     }
 
@@ -190,7 +189,7 @@ class OrderFlowTest extends TestCase
         $this->placeOrder();
         $pesanan = Pesanan::firstOrFail();
 
-        // Admin berasal dari tabel pengguna, bukan kasir/dapur.
+        // Admin berasal dari tabel pengguna, bukan kasir.
         $this->actingAsStaff('admin')
             ->post(route('kasir.lunas', $pesanan->id))
             ->assertSessionHas('ok');
@@ -198,10 +197,10 @@ class OrderFlowTest extends TestCase
         $this->assertNull($pesanan->refresh()->id_kasir);
 
         $this->actingAsStaff('admin')
-            ->post(route('dapur.selesai', $pesanan->id))
+            ->post(route('kasir.selesai', $pesanan->id))
             ->assertSessionHas('ok');
 
-        $this->assertNull($pesanan->refresh()->id_dapur);
+        $this->assertSame('disajikan', $pesanan->refresh()->status_pesanan);
     }
 
     public function test_pemilik_is_read_only_and_cannot_confirm_payment(): void
@@ -222,14 +221,6 @@ class OrderFlowTest extends TestCase
     {
         $this->get(route('kasir.index'))->assertRedirect(route('staff.login'));
         $this->get(route('stok.index'))->assertRedirect(route('staff.login'));
-        $this->get(route('dapur.index'))->assertRedirect(route('staff.login'));
-    }
-
-    public function test_kasir_cannot_open_the_dapur_page(): void
-    {
-        $this->actingAsStaff('kasir')
-            ->get(route('dapur.index'))
-            ->assertRedirect(route('kasir.index'));
     }
 
     public function test_staff_login_redirects_by_role(): void
@@ -237,8 +228,8 @@ class OrderFlowTest extends TestCase
         $this->post(route('staff.login.post'), ['username' => 'kasir', 'password' => 'kasir123'])
             ->assertRedirect(route('kasir.index'));
 
-        $this->post(route('staff.login.post'), ['username' => 'dapur', 'password' => 'dapur123'])
-            ->assertRedirect(route('dapur.index'));
+        $this->post(route('staff.login.post'), ['username' => 'admin', 'password' => 'admin123'])
+            ->assertRedirect(route('kasir.index'));
 
         $this->post(route('staff.login.post'), ['username' => 'pemilik', 'password' => 'pemilik123'])
             ->assertRedirect(route('kasir.index'));

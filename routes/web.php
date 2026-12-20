@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\CustomerController;
-use App\Http\Controllers\DapurController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\MenuTerlarisController;
 use App\Http\Controllers\OmzetController;
@@ -33,6 +32,7 @@ Route::middleware('staff.auth')->group(function () {
         Route::get('/menu-terlaris', [MenuTerlarisController::class, 'index'])->name('menu-terlaris.index');
         Route::post('/kasir/pesanan/{id}/lunas', [KasirController::class, 'confirmPaid'])->name('kasir.lunas');
         Route::post('/kasir/pesanan/{id}/batal', [KasirController::class, 'cancel'])->name('kasir.batal');
+        Route::post('/kasir/pesanan/{id}/selesai', [KasirController::class, 'finish'])->name('kasir.selesai');
 
         Route::get('/stok', [StokController::class, 'index'])->name('stok.index');
         Route::post('/stok/kategori', [StokController::class, 'storeKategori'])->name('stok.kategori.store');
@@ -57,10 +57,5 @@ Route::middleware('staff.auth')->group(function () {
         Route::post('/qr/meja/generate', [QrController::class, 'generate'])->name('qr.meja.generate');
         Route::put('/qr/meja/{id}', [QrController::class, 'update'])->name('qr.meja.update');
         Route::delete('/qr/meja/{id}', [QrController::class, 'destroy'])->name('qr.meja.destroy');
-    });
-
-    Route::middleware('staff.auth:dapur,admin,pemilik')->group(function () {
-        Route::get('/dapur', [DapurController::class, 'index'])->name('dapur.index');
-        Route::post('/dapur/pesanan/{id}/selesai', [DapurController::class, 'finish'])->name('dapur.selesai');
     });
 });

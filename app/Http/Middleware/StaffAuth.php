@@ -8,8 +8,8 @@ use Illuminate\Http\Request;
 class StaffAuth
 {
     /**
-     * Identitas staf disimpan per peran pada sesi yang sama sehingga kasir dan
-     * dapur dapat aktif bersamaan tanpa saling menimpa. Kunci `sbl_staf` tetap
+     * Identitas staf disimpan per peran pada sesi yang sama sehingga beberapa
+     * peran dapat aktif bersamaan tanpa saling menimpa. Kunci `sbl_staf` tetap
      * dipertahankan sebagai identitas utama/terakhir agar sesi lama dan kode
      * lain yang membacanya tetap berjalan.
      */
@@ -90,9 +90,6 @@ class StaffAuth
 
     private function defaultRoute(string $role): string
     {
-        return match ($role) {
-            'dapur' => 'dapur.index',
-            default => 'kasir.index',
-        };
+        return 'kasir.index';
     }
 }

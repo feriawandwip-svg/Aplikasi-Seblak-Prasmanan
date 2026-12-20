@@ -275,13 +275,6 @@ class SeblakSeeder extends Seeder
             ]);
         }
 
-        if (DB::table('dapur')->count() === 0) {
-            DB::table('dapur')->insert([
-                'nama_koki' => 'Koki Seblak', 'username' => 'dapur',
-                'password' => '$2y$10$97s548m3GCtYsXWgoq5jk.0/7.b//N.bb4QoWfPnLY5aWK41b1TlS',
-            ]);
-        }
-
         if (DB::table('pengguna')->count() === 0) {
             DB::table('pengguna')->insert([
                 ['nama' => 'Admin Utama', 'username' => 'admin', 'password' => '$2y$10$8TlrL4NkY2hTp43/FLPT7.vUIu2PGHS2.0NIdS.EJzc21emZefU.q', 'role' => 'admin'],

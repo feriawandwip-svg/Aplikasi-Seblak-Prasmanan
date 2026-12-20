@@ -23,7 +23,7 @@ class MenuTerlarisPageTest extends TestCase
         $this->travelTo(Carbon::create(2026, 12, 13, 10, 0, 0));
     }
 
-    public function test_menu_terlaris_page_is_available_to_kasir_admin_and_pemilik_but_not_dapur(): void
+    public function test_menu_terlaris_page_is_available_to_kasir_admin_and_pemilik_requires_staff_auth(): void
     {
         $this->get(route('menu-terlaris.index'))->assertRedirect(route('staff.login'));
 
@@ -33,10 +33,6 @@ class MenuTerlarisPageTest extends TestCase
                 ->assertOk()
                 ->assertInertia(fn (Assert $page) => $page->component('Staff/MenuTerlaris'));
         }
-
-        $this->withSession($this->sesi('dapur'))
-            ->get(route('menu-terlaris.index'))
-            ->assertRedirect(route('dapur.index'));
     }
 
     public function test_default_period_only_counts_paid_orders_and_ranks_items_kuah_rasa_and_level(): void
@@ -189,7 +185,7 @@ class MenuTerlarisPageTest extends TestCase
                 'id' => $role === 'pemilik' ? 1 : 2,
                 'role' => $role,
                 'nama' => 'Staf '.ucfirst($role),
-                'table' => $role === 'pemilik' ? 'pengguna' : ($role === 'dapur' ? 'dapur' : $role),
+                'table' => $role === 'pemilik' ? 'pengguna' : $role,
             ],
         ];
     }

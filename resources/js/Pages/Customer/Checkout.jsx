@@ -4,6 +4,7 @@ import AppLayout from '../../Layouts/AppLayout';
 
 const CART_KEY = 'seblak_cart';
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
+const mejaTeks = (meja) => (meja ? String(meja).padStart(2, '0') : '-');
 const JENIS_LABEL = { nyemek: 'Nyemek', kuah: 'Kuah' };
 const RASA_LABEL = {
   manis: 'Manis', asin: 'Asin', gurih: 'Gurih',
@@ -37,7 +38,7 @@ function bacaOrang(cart, nama) {
   }));
 }
 
-export default function Checkout({ nama, tipe, meja, levelMap, kuahList = [] }) {
+export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, levelMap, kuahList = [] }) {
   const [cart, setCart] = useState(null);
   const [orang, setOrang] = useState([]);
   const [catatan, setCatatan] = useState('');
@@ -131,6 +132,11 @@ export default function Checkout({ nama, tipe, meja, levelMap, kuahList = [] }) 
   };
 
   const editKode = cart?.editKode;
+  const labelPesanan = lockedTipe === 'takeaway'
+    ? 'Bawa Pulang (QR Kasir)'
+    : lockedTipe === 'dine-in'
+      ? `Makan di Tempat • Meja ${mejaTeks(meja)} (QR Meja)`
+      : (tipe === 'takeaway' ? 'Bawa Pulang' : (meja ? `Makan di Tempat • Meja ${mejaTeks(meja)}` : 'Scan QR Meja'));
 
   return (
     <AppLayout>
@@ -143,7 +149,9 @@ export default function Checkout({ nama, tipe, meja, levelMap, kuahList = [] }) 
         <div className="card card-soft mb-3"><div className="card-body">
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div className="text-secondary">
-              <i className="bi bi-person me-1"></i>{nama} · {tipe === 'takeaway' ? 'Bawa Pulang' : `Meja ${meja}`}
+              <span className="badge text-bg-light border me-2"><i className="bi bi-person me-1"></i>Nama panggilan: {panggilan || nama}</span>
+              <i className={`bi ${tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'} me-1`}></i>
+              {labelPesanan}
             </div>
             <span className="badge text-bg-light border">{baris.length} orang · {grand.count} item</span>
           </div>

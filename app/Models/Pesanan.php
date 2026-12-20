@@ -12,6 +12,7 @@ class Pesanan extends Model
 
     protected $fillable = [
         'kode', 'id_pelanggan', 'nama_pelanggan', 'jumlah_orang', 'no_meja', 'id_kasir', 'id_dapur',
+        'approved_by_type', 'approved_by_id', 'approved_by_name', 'approved_at',
         'tipe', 'metode_bayar', 'id_kuah', 'level', 'jenis_seblak', 'rasa', 'harga_subtotal', 'harga_kuah',
         'surcharge_level', 'tot_harga', 'status_pembayaran', 'status_pesanan', 'catatan',
         'dibuat_pada', 'diperbarui_pada',
@@ -25,6 +26,7 @@ class Pesanan extends Model
         'tot_harga' => 'decimal:2',
         'dibuat_pada' => 'datetime',
         'diperbarui_pada' => 'datetime',
+        'approved_at' => 'datetime',
     ];
 
     public function details()

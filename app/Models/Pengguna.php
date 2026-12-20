@@ -10,7 +10,16 @@ class Pengguna extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['nama', 'username', 'password', 'role'];
+    protected $fillable = ['kode_karyawan', 'nama', 'kontak', 'bagian_id', 'username', 'password', 'role', 'aktif'];
 
     protected $hidden = ['password'];
+
+    protected $casts = [
+        'aktif' => 'boolean',
+    ];
+
+    public function bagian()
+    {
+        return $this->belongsTo(Bagian::class, 'bagian_id');
+    }
 }

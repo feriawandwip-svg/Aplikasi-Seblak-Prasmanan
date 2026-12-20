@@ -220,7 +220,7 @@ function MenuPhoto({ item }) {
 }
 
 export default function Menu({
-  nama, orang, needsProfile, qr, mejaList, tipe, meja,
+  nama, panggilan, orang, needsProfile, qr, scanLocked, scanSumber, mejaList, tipe, meja,
   kategori, kuahList, menuFlat, levelMap, editData, editInvalid,
 }) {
   const [people, setPeople] = useState(() => (
@@ -910,8 +910,8 @@ export default function Menu({
               <div className="card-body p-4">
                 <CustomerProfileForm
                   mejaList={mejaList}
-                  initial={{ nama: people[0]?.nama || nama, orang: people.map((p) => p.nama), tipe, meja }}
-                  scan={{ qr, tipe, meja }}
+                  initial={{ panggilan: panggilan || nama, nama: people[0]?.nama || nama, orang: people.map((p) => p.nama), tipe, meja }}
+                  scan={{ qr, locked: scanLocked, sumber: scanSumber, tipe, meja }}
                   submitLabel="Simpan & Pilih Menu"
                   onCancel={needsProfile ? null : tutupProfil}
                   onSaved={tutupProfil}

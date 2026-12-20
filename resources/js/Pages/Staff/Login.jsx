@@ -3,7 +3,6 @@ import { useState } from 'react';
 
 const DEMO_ACCOUNTS = [
   { role: 'Kasir', username: 'kasir', password: 'kasir123' },
-  { role: 'Dapur', username: 'dapur', password: 'dapur123' },
   { role: 'Admin', username: 'admin', password: 'admin123' },
   { role: 'Pemilik', username: 'pemilik', password: 'pemilik123' },
 ];
@@ -196,7 +195,7 @@ export default function Login({ sesiAktif }) {
             <div className="staff-login-panel">
               <div className="login-card">
                 <h1 className="login-title">Masuk Staf</h1>
-                <p className="login-subtitle">Kasir, dapur, admin, dan pemilik dalam satu pintu.</p>
+                <p className="login-subtitle">Kasir, admin, dan pemilik dalam satu pintu.</p>
 
                 {sesiAktif && (
                   <div className="login-active-session" role="status">
@@ -206,13 +205,13 @@ export default function Login({ sesiAktif }) {
                         Sesi aktif: {sesiAktif.nama} <span>({sesiAktif.role})</span>
                       </strong>
                       <p>
-                        Masuk dengan akun peran lain untuk membuka kasir dan dapur bersamaan di
+                        Masuk dengan akun peran lain untuk membuka kasir dan admin bersamaan di
                         perangkat ini. Sesi di perangkat atau browser lain tetap aktif.
                       </p>
                     </div>
                     <Link
                       className="login-active-link"
-                      href={sesiAktif.role === 'dapur' ? '/dapur' : '/kasir'}
+                      href="/kasir"
                     >
                       Dasbor <i className="bi bi-arrow-right" aria-hidden="true"></i>
                     </Link>

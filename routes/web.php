@@ -4,6 +4,8 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\MenuTerlarisController;
 use App\Http\Controllers\OmzetController;
+use App\Http\Controllers\OwnerHistoryController;
+use App\Http\Controllers\OwnerKaryawanController;
 use App\Http\Controllers\QrController;
 use App\Http\Controllers\StaffAuthController;
 use App\Http\Controllers\StokController;
@@ -26,7 +28,7 @@ Route::middleware('staff.auth')->group(function () {
     Route::get('/password', [StaffAuthController::class, 'showChangePassword'])->name('staff.password');
     Route::post('/password', [StaffAuthController::class, 'updatePassword'])->name('staff.password.update');
 
-    Route::middleware('staff.auth:kasir,admin,pemilik')->group(function () {
+    Route::middleware('staff.auth:kasir,admin')->group(function () {
         Route::get('/kasir', [KasirController::class, 'index'])->name('kasir.index');
         Route::get('/omzet', [OmzetController::class, 'index'])->name('omzet.index');
         Route::get('/menu-terlaris', [MenuTerlarisController::class, 'index'])->name('menu-terlaris.index');
@@ -57,5 +59,20 @@ Route::middleware('staff.auth')->group(function () {
         Route::post('/qr/meja/generate', [QrController::class, 'generate'])->name('qr.meja.generate');
         Route::put('/qr/meja/{id}', [QrController::class, 'update'])->name('qr.meja.update');
         Route::delete('/qr/meja/{id}', [QrController::class, 'destroy'])->name('qr.meja.destroy');
+    });
+
+    // Hak manajemen penuh (dulu pemilik) kini menjadi hak admin.
+    Route::middleware('staff.auth:admin')->group(function () {
+        Route::get('/owner/history', [OwnerHistoryController::class, 'index'])->name('owner.history');
+
+        Route::get('/owner/karyawan', [OwnerKaryawanController::class, 'index'])->name('owner.karyawan');
+        Route::post('/owner/bagian', [OwnerKaryawanController::class, 'storeBagian'])->name('owner.bagian.store');
+        Route::post('/owner/bagian/{id}', [OwnerKaryawanController::class, 'updateBagian'])->name('owner.bagian.update');
+        Route::post('/owner/bagian/{id}/delete', [OwnerKaryawanController::class, 'destroyBagian'])->name('owner.bagian.destroy');
+
+        Route::post('/owner/karyawan', [OwnerKaryawanController::class, 'storeKaryawan'])->name('owner.karyawan.store');
+        Route::post('/owner/karyawan/{table}/{id}', [OwnerKaryawanController::class, 'updateKaryawan'])->name('owner.karyawan.update');
+        Route::delete('/owner/karyawan/{table}/{id}', [OwnerKaryawanController::class, 'destroyKaryawan'])->name('owner.karyawan.destroy');
+        Route::post('/owner/karyawan/{table}/{id}/toggle', [OwnerKaryawanController::class, 'toggleKaryawan'])->name('owner.karyawan.toggle');
     });
 });

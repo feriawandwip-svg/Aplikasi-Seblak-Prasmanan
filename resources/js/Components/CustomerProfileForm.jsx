@@ -233,7 +233,7 @@ export default function CustomerProfileForm({
               ))}
             </div>
             <div className="small text-secondary mt-2">
-              <i className="bi bi-info-circle me-1"></i>Setiap orang memilih kuah, level, rasa, dan topping sendiri.
+              <i className="bi bi-info-circle me-1"></i>Setiap orang memilih jenis seblak, level pedas, dan topping sendiri.
             </div>
           </>
         )}

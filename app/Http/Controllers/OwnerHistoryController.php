@@ -11,7 +11,7 @@ class OwnerHistoryController extends Controller
 {
     public function index(Request $request)
     {
-        $this->authorizeOwner($request);
+        $this->authorizeAdmin($request);
 
         $tanggal = $request->input('tanggal', now()->toDateString());
         $kasir = trim((string) $request->input('kasir', ''));
@@ -99,10 +99,10 @@ class OwnerHistoryController extends Controller
         ]);
     }
 
-    private function authorizeOwner(Request $request): void
+    private function authorizeAdmin(Request $request): void
     {
         $staf = $request->attributes->get('staf');
-        if (! is_array($staf) || ($staf['role'] ?? null) !== 'pemilik') {
+        if (! is_array($staf) || ($staf['role'] ?? null) !== 'admin') {
             abort(403);
         }
     }

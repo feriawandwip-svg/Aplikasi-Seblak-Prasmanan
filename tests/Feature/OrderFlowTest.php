@@ -203,18 +203,23 @@ class OrderFlowTest extends TestCase
         $this->assertSame('disajikan', $pesanan->refresh()->status_pesanan);
     }
 
-    public function test_pemilik_is_read_only_and_cannot_confirm_payment(): void
+    public function test_admin_approval_saves_staff_name_snapshot(): void
     {
         $this->startCustomer();
         $this->placeOrder();
         $pesanan = Pesanan::firstOrFail();
 
-        $this->actingAsStaff('pemilik')
-            ->post(route('kasir.lunas', $pesanan->id))
-            ->assertSessionHas('error');
+        $this->withSession([
+            'sbl_staf' => ['id' => 1, 'role' => 'admin', 'nama' => 'Admin Utama', 'table' => 'pengguna'],
+        ])->post(route('kasir.lunas', $pesanan->id))
+            ->assertSessionHas('ok');
 
-        $this->assertSame('pending', $pesanan->refresh()->status_pembayaran);
-        $this->assertDatabaseCount('pesanan_log', 1);
+        $pesanan->refresh();
+        $this->assertSame('lunas', $pesanan->status_pembayaran);
+        $this->assertSame('Admin Utama', $pesanan->approved_by_name);
+        $this->assertSame('pengguna', $pesanan->approved_by_type);
+        $this->assertNotNull($pesanan->approved_at);
+        $this->assertSame(2, $pesanan->logs()->count());
     }
 
     public function test_guest_is_redirected_to_staff_login(): void
@@ -231,8 +236,9 @@ class OrderFlowTest extends TestCase
         $this->post(route('staff.login.post'), ['username' => 'admin', 'password' => 'admin123'])
             ->assertRedirect(route('kasir.index'));
 
-        $this->post(route('staff.login.post'), ['username' => 'pemilik', 'password' => 'pemilik123'])
-            ->assertRedirect(route('kasir.index'));
+        $this->from(route('staff.login'))
+            ->post(route('staff.login.post'), ['username' => 'pemilik', 'password' => 'pemilik123'])
+            ->assertSessionHasErrors('username');
     }
 
     private function startCustomer(int $meja = 1): void

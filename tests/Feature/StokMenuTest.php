@@ -144,21 +144,20 @@ class StokMenuTest extends TestCase
         $this->assertDatabaseMissing('menu_item', ['nama' => 'Menu Kategori Palsu']);
     }
 
-    public function test_pemilik_cannot_add_menu(): void
+    public function test_admin_can_add_menu(): void
     {
         $kategori = Kategori::firstOrFail();
 
-        $this->actingAsStaff('pemilik')
+        $this->actingAsStaff('admin')
             ->post(route('stok.menu.store'), [
                 'id_kategori' => $kategori->id,
-                'nama' => 'Menu Pemilik',
+                'nama' => 'Menu Admin',
                 'harga_satuan' => 9000,
                 'stok' => 2,
             ])
-            ->assertRedirect()
-            ->assertSessionHas('error');
+            ->assertSessionHas('ok');
 
-        $this->assertDatabaseMissing('menu_item', ['nama' => 'Menu Pemilik']);
+        $this->assertDatabaseHas('menu_item', ['nama' => 'Menu Admin']);
     }
 
     private function actingAsStaff(string $role, int $id = 1): static

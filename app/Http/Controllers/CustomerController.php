@@ -246,9 +246,9 @@ class CustomerController extends Controller
             $aturan += [
                 'orang' => 'required|array|min:1|max:'.self::MAKS_ORANG,
                 'orang.*.nama' => 'required|string|max:80',
-                'orang.*.kuah_id' => 'required|integer|exists:kuah,id',
+                'orang.*.kuah_id' => 'nullable|integer|exists:kuah,id',
                 'orang.*.level' => 'required|integer|exists:level_pedas,level',
-                'orang.*.jenis_seblak' => 'nullable|in:nyemek,kuah',
+                'orang.*.jenis_seblak' => 'nullable|in:nyemek,kuah,kuah_banyak',
                 'orang.*.rasa' => 'nullable|string|max:30',
                 'orang.*.catatan' => 'nullable|string|max:255',
                 'orang.*.items' => 'required|array|min:1',
@@ -262,9 +262,9 @@ class CustomerController extends Controller
                 'items.*.id' => 'required|integer|exists:menu_item,id',
                 'items.*.qty' => 'required|integer|min:1|max:99',
                 'items.*.catatan' => 'nullable|string|max:100',
-                'kuah_id' => 'required|integer|exists:kuah,id',
+                'kuah_id' => 'nullable|integer|exists:kuah,id',
                 'level' => 'required|integer|exists:level_pedas,level',
-                'jenis_seblak' => 'nullable|in:nyemek,kuah',
+                'jenis_seblak' => 'nullable|in:nyemek,kuah,kuah_banyak',
                 'rasa' => 'nullable|string|max:30',
             ];
         }
@@ -275,7 +275,7 @@ class CustomerController extends Controller
             ? $payload['orang']
             : [[
                 'nama' => session('sbl_nama'),
-                'kuah_id' => $payload['kuah_id'],
+                'kuah_id' => $payload['kuah_id'] ?? null,
                 'level' => $payload['level'],
                 'jenis_seblak' => $payload['jenis_seblak'] ?? null,
                 'rasa' => $payload['rasa'] ?? null,
@@ -292,9 +292,15 @@ class CustomerController extends Controller
                 return response()->json(['ok' => false, 'message' => 'Nama pemesan wajib diisi.'], 422);
             }
 
-            $kuah = Kuah::where('id', $p['kuah_id'])->where('aktif', 1)->first();
-            if (! $kuah) {
-                return response()->json(['ok' => false, 'message' => 'Kuah tidak tersedia.'], 422);
+            // Kuah/rasa tidak lagi dipilih di UI baru, tapi payload lama tetap
+            // diterima agar checkout/pesanan lama tidak rusak.
+            $kuah = null;
+            $kuahId = $p['kuah_id'] ?? null;
+            if ($kuahId !== null && $kuahId !== '') {
+                $kuah = Kuah::where('id', $kuahId)->where('aktif', 1)->first();
+                if (! $kuah) {
+                    return response()->json(['ok' => false, 'message' => 'Kuah tidak tersedia.'], 422);
+                }
             }
 
             $surcharge = (float) (LevelPedas::where('level', $p['level'])->value('surcharge') ?? 0);
@@ -322,18 +328,19 @@ class CustomerController extends Controller
             }
 
             $subtotal = round(collect($detail)->sum('subtotal'), 2);
-            $totalOrang = round($subtotal + (float) $kuah->harga + $surcharge, 2);
+            $hargaKuah = $kuah ? (float) $kuah->harga : 0.0;
+            $totalOrang = round($subtotal + $hargaKuah + $surcharge, 2);
 
             $racikan[] = [
                 'nama_orang' => $nama,
                 'urutan' => $index + 1,
-                'id_kuah' => $kuah->id,
+                'id_kuah' => $kuah?->id,
                 'level' => (int) $p['level'],
                 'jenis_seblak' => $p['jenis_seblak'] ?? null,
                 'rasa' => $p['rasa'] ?? null,
                 'catatan' => trim((string) ($p['catatan'] ?? '')) ?: null,
                 'harga_subtotal' => $subtotal,
-                'harga_kuah' => (float) $kuah->harga,
+                'harga_kuah' => $hargaKuah,
                 'surcharge_level' => $surcharge,
                 'tot_harga' => $totalOrang,
                 'details' => $detail,
@@ -528,7 +535,7 @@ class CustomerController extends Controller
                 }
                 $orang[] = [
                     'nama' => $r->nama_orang,
-                    'kuahId' => (int) $r->id_kuah,
+                    'kuahId' => $r->id_kuah !== null ? (int) $r->id_kuah : null,
                     'level' => (int) $r->level,
                     'jenisSeblak' => $r->jenis_seblak,
                     'rasa' => $r->rasa,
@@ -551,7 +558,7 @@ class CustomerController extends Controller
             }
             $orang[] = [
                 'nama' => $pesanan->nama_pelanggan,
-                'kuahId' => (int) $pesanan->id_kuah,
+                'kuahId' => $pesanan->id_kuah !== null ? (int) $pesanan->id_kuah : null,
                 'level' => (int) $pesanan->level,
                 'jenisSeblak' => $pesanan->jenis_seblak,
                 'rasa' => $pesanan->rasa,

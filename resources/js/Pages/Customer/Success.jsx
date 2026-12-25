@@ -6,7 +6,6 @@ import {
   labelStatusPesanan,
   labelTipePesanan,
   levelLabel,
-  rasaLabel,
 } from '../../labels';
 
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
@@ -70,9 +69,7 @@ export default function Success({ pesanan }) {
               </div>
               <div className="receipt-person-recipe">
                 <span>{jenisSeblakLabel(r.jenis_seblak)}</span>
-                <span>Kuah {r.kuah?.nama || '-'}</span>
-                <span>{rasaLabel(r.rasa)}</span>
-                <span>L{r.level} · {levelLabel(r.level)}</span>
+                <span>Lvl {r.level} - {levelLabel(r.level)}</span>
               </div>
               <ul className="list-group list-group-flush">
                 {(r.details || []).map((d) => (
@@ -87,7 +84,6 @@ export default function Success({ pesanan }) {
               </ul>
               <div className="receipt-person-sum">
                 <span>Subtotal {rp(r.harga_subtotal)}</span>
-                <span>Kuah {Number(r.harga_kuah) > 0 ? rp(r.harga_kuah) : 'Gratis'}</span>
                 {Number(r.surcharge_level) > 0 && <span>Level {rp(r.surcharge_level)}</span>}
               </div>
               {r.catatan && <div className="small text-secondary mt-1"><i className="bi bi-chat-left-text me-1"></i>{r.catatan}</div>}
@@ -96,7 +92,6 @@ export default function Success({ pesanan }) {
 
           <hr />
           <div className="d-flex justify-content-between"><span>Subtotal semua item</span><span>{rp(pesanan.harga_subtotal)}</span></div>
-          <div className="d-flex justify-content-between"><span>Total kuah</span><span>{Number(pesanan.harga_kuah) > 0 ? rp(pesanan.harga_kuah) : 'Gratis'}</span></div>
           {Number(pesanan.surcharge_level) > 0 && <div className="d-flex justify-content-between"><span>Biaya tambahan level</span><span>{rp(pesanan.surcharge_level)}</span></div>}
           <div className="d-flex justify-content-between fs-5 mt-2"><span>Total keseluruhan</span><strong className="text-brand">{rp(pesanan.tot_harga)}</strong></div>
           {pesanan.catatan && <div className="alert alert-warning py-2 small mt-3 mb-0"><strong>Catatan:</strong> {pesanan.catatan}</div>}

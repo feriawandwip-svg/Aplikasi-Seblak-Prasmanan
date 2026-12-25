@@ -138,15 +138,19 @@ class StaffSessionTest extends TestCase
         $this->loginAs('kasir', 'kasir123')->assertRedirect(route('kasir.index'));
     }
 
-    public function test_admin_and_pemilik_login_still_follow_their_roles(): void
+    public function test_legacy_pemilik_session_is_normalized_to_admin_without_losing_access(): void
     {
-        $this->loginAs('admin', 'admin123')->assertRedirect(route('kasir.index'));
-        $this->get(route('kasir.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.staff.role', 'admin'));
+        $this->withSession([
+            'sbl_staf' => ['id' => 2, 'role' => 'pemilik', 'nama' => 'Pemilik Lama', 'table' => 'pengguna'],
+        ])->get(route('owner.karyawan'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Staff/Owner/Karyawan')
+                ->where('auth.staff.role', 'admin'));
 
-        $this->post(route('staff.logout'));
-
-        $this->loginAs('pemilik', 'pemilik123')->assertRedirect(route('kasir.index'));
-        $this->get(route('kasir.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.staff.role', 'pemilik'));
+        $this->assertSame('admin', session('sbl_staf.role'));
+        $this->assertSame('admin', session('sbl_staf_peran.admin.role'));
+        $this->assertArrayNotHasKey('pemilik', session('sbl_staf_peran'));
     }
 
     private function loginAs(string $username, string $password)

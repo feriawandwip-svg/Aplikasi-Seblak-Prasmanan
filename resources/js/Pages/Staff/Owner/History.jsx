@@ -82,7 +82,7 @@ export default function History({ staf, filters, kasirOptions = [], approvals = 
       <Head title="History Sistem" />
       <div className="sb-page-sub">
         <span className="sb-page-sub-item"><i className="bi bi-clock-history" aria-hidden="true"></i>Riwayat persetujuan pesanan dan log sistem.</span>
-        <span className="sb-page-sub-item sb-page-sub-muted"><i className="bi bi-shield-lock" aria-hidden="true"></i>Khusus pemilik</span>
+        <span className="sb-page-sub-item sb-page-sub-muted"><i className="bi bi-shield-lock" aria-hidden="true"></i>Khusus admin</span>
       </div>
 
       <div className="card sb-panel">

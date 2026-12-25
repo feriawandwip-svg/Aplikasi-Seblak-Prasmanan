@@ -5,29 +5,29 @@ const NAV_GROUPS = [
   {
     heading: 'Utama',
     items: [
-      { href: '/kasir', label: 'Dasbor Kasir', icon: 'bi-speedometer2', roles: ['kasir', 'admin', 'pemilik'] },
-      { href: '/omzet', label: 'Omzet', icon: 'bi-graph-up-arrow', roles: ['kasir', 'admin', 'pemilik'] },
-      { href: '/menu-terlaris', label: 'Menu Terlaris', icon: 'bi-trophy', roles: ['kasir', 'admin', 'pemilik'] },
-      { href: '/owner/history', label: 'History Sistem', icon: 'bi-clock-history', roles: ['pemilik'] },
+      { href: '/kasir', label: 'Dasbor Kasir', icon: 'bi-speedometer2', roles: ['kasir', 'admin'] },
+      { href: '/omzet', label: 'Omzet', icon: 'bi-graph-up-arrow', roles: ['kasir', 'admin'] },
+      { href: '/menu-terlaris', label: 'Menu Terlaris', icon: 'bi-trophy', roles: ['kasir', 'admin'] },
+      { href: '/owner/history', label: 'History Sistem', icon: 'bi-clock-history', roles: ['admin'] },
     ],
   },
   {
     heading: 'Manajemen',
     items: [
-      { href: '/owner/karyawan', label: 'Karyawan & Bagian', icon: 'bi-people', roles: ['pemilik'] },
+      { href: '/owner/karyawan', label: 'Manajemen Karyawan', icon: 'bi-people', roles: ['admin'] },
     ],
   },
   {
     heading: 'Operasional',
     items: [
-      { href: '/stok', label: 'Stok / Menu', icon: 'bi-basket', roles: ['kasir', 'admin', 'pemilik'] },
-      { href: '/qr', label: 'QR / Meja', icon: 'bi-qr-code', roles: ['kasir', 'admin', 'pemilik'] },
+      { href: '/stok', label: 'Stok / Menu', icon: 'bi-basket', roles: ['kasir', 'admin'] },
+      { href: '/qr', label: 'QR / Meja', icon: 'bi-qr-code', roles: ['kasir', 'admin'] },
     ],
   },
   {
     heading: 'Akun',
     items: [
-      { href: '/password', label: 'Kata Sandi', icon: 'bi-lock', roles: ['kasir', 'admin', 'pemilik'] },
+      { href: '/password', label: 'Ubah Kata Sandi', icon: 'bi-lock', roles: ['kasir', 'admin'] },
     ],
   },
 ];
@@ -101,6 +101,10 @@ export default function StaffLayout({ children, title, breadcrumb = null, topbar
                 <div className="sb-user-menu-name">{staf?.nama}</div>
                 <div className="sb-user-menu-role">Masuk sebagai {staf?.role}</div>
               </div>
+              <Link className="sb-user-menu-item" role="menuitem" href="/password" onClick={() => setUserOpen(false)}>
+                <i className="bi bi-lock" aria-hidden="true"></i>
+                <span>Ubah Kata Sandi</span>
+              </Link>
               <button type="button" className="sb-user-menu-item is-danger" role="menuitem" onClick={mintaLogout}>
                 <i className="bi bi-box-arrow-right" aria-hidden="true"></i>
                 <span>Keluar</span>

@@ -7,7 +7,6 @@ import {
   labelTipePesanan,
   jenisSeblakLabel as jenisLabel,
   levelLabel,
-  rasaLabel,
 } from '../../labels';
 
 const AUTO_REFRESH_MS = 8000;
@@ -71,14 +70,13 @@ function printStruk(o) {
   const racikanHtml = daftar.map((r, i) => `
     <div class="person">
       <div class="person-head"><strong>${i + 1}. ${r.nama_orang || '-'}</strong><span>${rp(r.tot_harga)}</span></div>
-      <div class="person-meta">${jenisLabel(r.jenis_seblak)} / ${r.kuah?.nama || '-'} / ${rasaLabel(r.rasa)} / L${r.level} ${levelLabel(r.level)}</div>
+      <div class="person-meta">${jenisLabel(r.jenis_seblak)} / Lvl ${r.level} - ${levelLabel(r.level)}</div>
       <table>
         ${(r.details || []).map((d) => `
           <tr>
             <td>${d.nama_barang} x${d.qty}${d.catatan ? `<div style="color:#b23c17;font-size:11px">${d.catatan}</div>` : ''}</td>
             <td style="text-align:right">${rp(d.subtotal)}</td>
           </tr>`).join('')}
-        <tr><td>Kuah</td><td style="text-align:right">${Number(r.harga_kuah) > 0 ? rp(r.harga_kuah) : 'Gratis'}</td></tr>
         ${Number(r.surcharge_level) > 0 ? `<tr><td>Biaya Level ${r.level}</td><td style="text-align:right">${rp(r.surcharge_level)}</td></tr>` : ''}
         <tr class="tot"><td>Total racikan</td><td style="text-align:right">${rp(r.tot_harga)}</td></tr>
       </table>
@@ -100,7 +98,6 @@ function printStruk(o) {
     ${racikanHtml}
     <table>
       <tr><td>Subtotal semua item</td><td style="text-align:right">${rp(o.harga_subtotal)}</td></tr>
-      <tr><td>Total kuah</td><td style="text-align:right">${Number(o.harga_kuah) > 0 ? rp(o.harga_kuah) : 'Gratis'}</td></tr>
       ${Number(o.surcharge_level) > 0 ? `<tr><td>Biaya Tambahan Level</td><td style="text-align:right">${rp(o.surcharge_level)}</td></tr>` : ''}
       <tr class="tot"><td>Total Keseluruhan</td><td style="text-align:right">${rp(o.tot_harga)}</td></tr>
     </table>
@@ -189,7 +186,6 @@ function OrderDetailModal({ order, onClose, readOnly, busy, onAction, onReceipt 
   const isDiproses = o.status_pesanan === 'disetujui_kasir';
   const daftar = racikanDari(o);
   const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
-  const kuahHarga = Number(o.harga_kuah) || 0;
   const surcharge = Number(o.surcharge_level) || 0;
 
   return (
@@ -226,9 +222,7 @@ function OrderDetailModal({ order, onClose, readOnly, busy, onAction, onReceipt 
               </div>
               <div className="kasir-recipe-grid">
                 <div className={`kasir-recipe${r.jenis_seblak ? '' : ' is-unknown'}`}><span>Jenis Seblak</span><strong>{jenisLabel(r.jenis_seblak)}</strong></div>
-                <div className="kasir-recipe"><span>Jenis Kuah</span><strong>{r.kuah?.nama || '-'}</strong></div>
-                <div className={`kasir-recipe${r.rasa ? '' : ' is-unknown'}`}><span>Rasa</span><strong>{rasaLabel(r.rasa)}</strong></div>
-                <div className="kasir-recipe is-level"><span>Level Pedas</span><strong><i className="bi bi-fire me-1" aria-hidden="true"></i>L{r.level} - {levelLabel(r.level)}</strong></div>
+                <div className="kasir-recipe is-level"><span>Level Pedas</span><strong><i className="bi bi-fire me-1" aria-hidden="true"></i>Lvl {r.level} - {levelLabel(r.level)}</strong></div>
               </div>
               <div className="kasir-toppings">
                 <div className="kasir-block-label"><i className="bi bi-basket" aria-hidden="true"></i>Topping ({(r.details || []).length})</div>
@@ -240,7 +234,6 @@ function OrderDetailModal({ order, onClose, readOnly, busy, onAction, onReceipt 
               </div>
               <div className="kasir-receipt-person-sum mt-2">
                 <span>Subtotal {rp(r.harga_subtotal)}</span>
-                <span>Kuah {Number(r.harga_kuah) > 0 ? rp(r.harga_kuah) : 'Gratis'}</span>
                 {Number(r.surcharge_level) > 0 && <span>Level {rp(r.surcharge_level)}</span>}
               </div>
               {r.catatan && <div className="kasir-order-note mt-2"><i className="bi bi-chat-left-text" aria-hidden="true"></i><span><strong>Catatan {r.nama_orang}:</strong> {r.catatan}</span></div>}
@@ -251,7 +244,6 @@ function OrderDetailModal({ order, onClose, readOnly, busy, onAction, onReceipt 
 
           <div className="kasir-breakdown mt-3">
             <span>Subtotal <strong>{rp(o.harga_subtotal)}</strong></span>
-            <span>Kuah <strong>{kuahHarga > 0 ? rp(kuahHarga) : 'Gratis'}</strong></span>
             {surcharge > 0 && <span>Level <strong>{rp(surcharge)}</strong></span>}
             <span className="ms-auto">Total <strong className="text-brand">{rp(o.tot_harga)}</strong></span>
           </div>
@@ -290,7 +282,6 @@ function ReceiptModal({ order, onClose }) {
   const o = order;
   const daftar = racikanDari(o);
   const jumlahOrang = Number(o.jumlah_orang) || daftar.length;
-  const kuahHarga = Number(o.harga_kuah) || 0;
   const surcharge = Number(o.surcharge_level) || 0;
 
   return (
@@ -335,9 +326,7 @@ function ReceiptModal({ order, onClose }) {
               </div>
               <div className="kasir-receipt-recipe">
                 <span><i className="bi bi-bowl-hot" aria-hidden="true"></i>{jenisLabel(r.jenis_seblak)}</span>
-                <span><i className="bi bi-cup-hot" aria-hidden="true"></i>{r.kuah?.nama || '-'}</span>
-                <span><i className="bi bi-stars" aria-hidden="true"></i>{rasaLabel(r.rasa)}</span>
-                <span className="is-spicy"><i className="bi bi-fire" aria-hidden="true"></i>L{r.level} · {levelLabel(r.level)}</span>
+                <span className="is-spicy"><i className="bi bi-fire" aria-hidden="true"></i>Lvl {r.level} - {levelLabel(r.level)}</span>
               </div>
 
               <table className="kasir-receipt-table">
@@ -359,7 +348,6 @@ function ReceiptModal({ order, onClose }) {
               </table>
               <div className="kasir-receipt-person-sum">
                 <span>Subtotal {rp(r.harga_subtotal)}</span>
-                <span>Kuah {Number(r.harga_kuah) > 0 ? rp(r.harga_kuah) : 'Gratis'}</span>
                 {Number(r.surcharge_level) > 0 && <span>Level {rp(r.surcharge_level)}</span>}
               </div>
               {r.catatan && <div className="kasir-receipt-item-note">Catatan: {r.catatan}</div>}
@@ -369,7 +357,6 @@ function ReceiptModal({ order, onClose }) {
           <table className="kasir-receipt-table is-total-table">
             <tfoot>
               <tr><td colSpan="2">Subtotal semua item</td><td>{rp(o.harga_subtotal)}</td></tr>
-              <tr><td colSpan="2">Total kuah</td><td>{kuahHarga > 0 ? rp(kuahHarga) : 'Gratis'}</td></tr>
               {surcharge > 0 && <tr><td colSpan="2">Biaya tambahan level</td><td>{rp(surcharge)}</td></tr>}
               <tr className="is-total"><td colSpan="2">Total keseluruhan</td><td>{rp(o.tot_harga)}</td></tr>
             </tfoot>
@@ -404,7 +391,8 @@ export default function Kasir({ staf, pending, lunas, batal, kpi }) {
   const [receipt, setReceipt] = useState(null);
   const [detail, setDetail] = useState(null);
 
-  const readOnly = staf?.role === 'pemilik';
+  // Peran pemilik sudah disatukan ke admin: seluruh staf memiliki akses penuh.
+  const readOnly = false;
 
   const reloadDashboard = () => {
     router.reload({

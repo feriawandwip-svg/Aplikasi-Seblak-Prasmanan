@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import AppLayout from '../../Layouts/AppLayout';
 import CustomerProfileForm from '../../Components/CustomerProfileForm';
 import { fotoMenuSrc } from '../../config/fotoMenu';
+import { LEVEL_LABELS, levelLabel } from '../../labels';
 
 const CART_KEY = 'seblak_cart';
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
@@ -12,44 +13,30 @@ const clampQty = (value) => Math.min(99, Math.max(1, parseInt(value, 10) || 1));
 const TAB_LABEL = { FRZ: 'Frozen Food & Olahan Daging' };
 const tabLabel = (kategori) => TAB_LABEL[kategori.kode] || kategori.nama;
 
-const SPICE_LEVELS = [
-  { label: 'Adem Ayem', short: 'Adem', color: '#f9a8d4' },
-  { label: 'Hangat', short: 'Hangat', color: '#fca5a5' },
-  { label: 'Hangat Manja', short: 'Manja', color: '#fb923c' },
-  { label: 'Pedas Galak', short: 'Galak', color: '#f97316' },
-  { label: 'Bencana', short: 'Bencana', color: '#dc2626' },
-  { label: 'Pedas Kiamat', short: 'Kiamat', color: '#450a0a' },
-];
+const SPICE_COLORS = ['#f9a8d4', '#fca5a5', '#fb923c', '#f97316', '#dc2626', '#450a0a', '#7f1d1d'];
+const SPICE_SHORTS = ['Adem', 'Hangat', 'Manja', 'Galak', 'Bencana', 'Kiamat', 'Anomali'];
+const SPICE_LEVELS = LEVEL_LABELS.map((label, i) => ({
+  label,
+  short: SPICE_SHORTS[i] || `L${i}`,
+  color: SPICE_COLORS[i] || '#450a0a',
+}));
 
-// Nilai `id` hanya dipakai untuk state tampilan & localStorage. Payload ke
-// backend tetap memakai `level` numerik dan `kuah_id` yang sudah ada.
+// Nilai `id` dikirim langsung sebagai `jenis_seblak` ke backend; `kuah`
+// tetap menjadi nilai lama yang kini ditampilkan sebagai "Kuah Biasa".
 const JENIS_SEBLAK = [
-  { id: 'nyemek', nama: 'Nyemek', desc: 'Kuah mengental, bumbu meresap', icon: 'bi-fire' },
-  { id: 'kuah', nama: 'Kuah', desc: 'Kuah melimpah, gurih hangat', icon: 'bi-cup-hot' },
+  { id: 'nyemek', nama: 'Nyemek', desc: 'Kuah kental, bumbu meresap', icon: 'bi-fire' },
+  { id: 'kuah', nama: 'Kuah Biasa', desc: 'Kuah pas, gurih hangat', icon: 'bi-cup-hot' },
+  { id: 'kuah_banyak', nama: 'Kuah Banyak', desc: 'Kuah melimpah', icon: 'bi-bowl-hot' },
 ];
-
-const RASA = [
-  { id: 'manis', nama: 'Manis', icon: 'bi-heart' },
-  { id: 'asin', nama: 'Asin', icon: 'bi-droplet' },
-  { id: 'gurih', nama: 'Gurih', icon: 'bi-stars' },
-  { id: 'pedas-manis', nama: 'Pedas Manis', icon: 'bi-fire' },
-  { id: 'gurih-manis', nama: 'Gurih Manis', icon: 'bi-emoji-smile' },
-  { id: 'asin-manis', nama: 'Asin Manis', icon: 'bi-sun' },
-];
-
-const KUAH_ICONS = ['bi-cup-hot', 'bi-thermometer-sun', 'bi-bowl-hot', 'bi-fire'];
 
 const jenisInfo = (id) => JENIS_SEBLAK.find((j) => j.id === id) || JENIS_SEBLAK[0];
-const rasaInfo = (id) => RASA.find((r) => r.id === id) || RASA[0];
-const levelInfo = (level) => SPICE_LEVELS[level] || SPICE_LEVELS[0];
+const levelInfo = (level) => SPICE_LEVELS[level] || { label: levelLabel(level), short: `L${level}`, color: '#450a0a' };
 
 /** Satu orang dengan racikan dan keranjangnya sendiri. */
 const orangBaru = (nama = '') => ({
   nama: nama || '',
-  kuahId: null,
   level: 0,
   jenis: 'kuah',
-  rasa: 'gurih',
   catatan: '',
   items: {},
 });
@@ -83,25 +70,29 @@ function normalItems(raw, menuFlat, catatanMap) {
   return hasil;
 }
 
-function SpiceScale({ level, onChange }) {
+function LevelGrid({ levels, value, onChange }) {
   return (
-    <div className="spice-scale" role="group" aria-label="Pilih tingkat pedas">
-      {SPICE_LEVELS.map((s, l) => (
-        <button
-          key={l}
-          type="button"
-          className={`spice-step${level === l ? ' active' : ''}`}
-          onClick={() => onChange(l)}
-          aria-pressed={level === l}
-          aria-label={`Level ${l} — ${s.label}`}
-          title={`Level ${l} — ${s.label}`}
-          data-level={l}
-        >
-          <span className="spice-dot" style={{ '--spice-color': s.color }} />
-          <span className="spice-step-label">L{l}</span>
-          <span className="spice-step-name">{s.short}</span>
-        </button>
-      ))}
+    <div className="menu-level-grid" role="group" aria-label="Pilih tingkat pedas">
+      {levels.map((lvl) => {
+        const info = levelInfo(lvl);
+        const aktif = Number(value) === lvl;
+        return (
+          <button
+            key={lvl}
+            type="button"
+            className={`menu-level-card${aktif ? ' is-selected' : ''}`}
+            onClick={() => onChange(lvl)}
+            aria-pressed={aktif}
+            aria-label={`Lvl ${lvl} - ${info.label}`}
+            title={`Lvl ${lvl} - ${info.label}`}
+            data-level={lvl}
+          >
+            <span className="menu-level-dot" style={{ '--spice-color': info.color }} />
+            <span className="menu-level-name">Lvl {lvl} - {info.label}</span>
+            <span className="menu-level-check"><i className="bi bi-check-lg"></i></span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -221,7 +212,7 @@ function MenuPhoto({ item }) {
 
 export default function Menu({
   nama, panggilan, orang, needsProfile, qr, scanLocked, scanSumber, mejaList, tipe, meja,
-  kategori, kuahList, menuFlat, levelMap, editData, editInvalid,
+  kategori, menuFlat, levelMap, editData, editInvalid,
 }) {
   const [people, setPeople] = useState(() => (
     (orang?.length ? orang : [nama || '']).map((nm) => orangBaru(nm))
@@ -246,10 +237,8 @@ export default function Menu({
     if (editData?.orang?.length) {
       setPeople(editData.orang.map((p) => ({
         nama: p.nama || '',
-        kuahId: p.kuahId ?? null,
         level: Number(p.level) || 0,
         jenis: p.jenisSeblak || 'kuah',
-        rasa: p.rasa || 'gurih',
         catatan: p.catatan || '',
         items: normalItems(p.items, menuFlat, p.itemCatatan),
       })));
@@ -267,10 +256,8 @@ export default function Menu({
       if (sp) {
         return {
           nama: nm || sp.nama || '',
-          kuahId: sp.kuahId ?? null,
           level: Number(sp.level) || 0,
           jenis: sp.jenis || 'kuah',
-          rasa: sp.rasa || 'gurih',
           catatan: sp.catatan || '',
           items: normalItems(sp.items, menuFlat),
         };
@@ -278,10 +265,8 @@ export default function Menu({
       if (i === 0 && savedTunggal) {
         return {
           nama: nm || '',
-          kuahId: savedTunggal.kuahId ?? null,
           level: Number(savedTunggal.level) || 0,
           jenis: savedTunggal.jenis || 'kuah',
-          rasa: savedTunggal.rasa || 'gurih',
           catatan: '',
           items: normalItems(savedTunggal.items, menuFlat),
         };
@@ -336,28 +321,30 @@ export default function Menu({
   }, [cartOpen]);
 
   const current = people[active] || people[0] || orangBaru();
-  const kuah = kuahList.find((k) => k.id === current.kuahId);
   const aktifJenis = jenisInfo(current.jenis);
-  const aktifRasa = rasaInfo(current.rasa);
   const aktifLevel = levelInfo(current.level);
+  const daftarLevel = useMemo(() => {
+    const dariDb = Object.keys(levelMap || {})
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n >= 0)
+      .sort((a, b) => a - b);
+    return dariDb.length ? dariDb : SPICE_LEVELS.map((_, i) => i);
+  }, [levelMap]);
 
   const totalsPerOrang = useMemo(() => people.map((p) => {
     let sub = 0;
     let count = 0;
     Object.values(p.items || {}).forEach((it) => { sub += it.harga * it.qty; count += it.qty; });
-    const pKuah = kuahList.find((k) => k.id === p.kuahId);
     const sur = Number((levelMap || {})[p.level] || 0);
-    const kuahHarga = pKuah ? +pKuah.harga : 0;
-    return { sub, count, sur, kuahHarga, total: sub + kuahHarga + sur };
-  }), [people, kuahList, levelMap]);
+    return { sub, count, sur, total: sub + sur };
+  }), [people, levelMap]);
 
   const totals = useMemo(() => totalsPerOrang.reduce((acc, t) => ({
     sub: acc.sub + t.sub,
     count: acc.count + t.count,
     sur: acc.sur + t.sur,
-    kuahHarga: acc.kuahHarga + t.kuahHarga,
     total: acc.total + t.total,
-  }), { sub: 0, count: 0, sur: 0, kuahHarga: 0, total: 0 }), [totalsPerOrang]);
+  }), { sub: 0, count: 0, sur: 0, total: 0 }), [totalsPerOrang]);
 
   const ubahOrang = (index, patch) => {
     setPeople((prev) => prev.map((p, i) => (i === index ? { ...p, ...patch } : p)));
@@ -430,11 +417,10 @@ export default function Menu({
       setProfileOpen(true);
       return;
     }
-    const belum = people.findIndex((p, i) => totalsPerOrang[i].count === 0 || !p.kuahId);
+    const belum = people.findIndex((p, i) => totalsPerOrang[i].count === 0);
     if (belum !== -1) {
       const p = people[belum];
-      const alasan = totalsPerOrang[belum].count === 0 ? 'belum memilih bahan' : 'belum memilih kuah';
-      setCartError(`${p.nama || `Orang ${belum + 1}`} ${alasan}.`);
+      setCartError(`${p.nama || `Orang ${belum + 1}`} belum memilih bahan.`);
       setActive(belum);
       setCartOpen(true);
       return;
@@ -524,83 +510,37 @@ export default function Menu({
           <div className="menu-options-head">
             <div>
               <h5 className="fw-bold mb-0">Racikan {current.nama || `Orang ${active + 1}`}</h5>
-              <div className="small text-secondary">Pilih kuah, tekstur, dan rasa racikan orang ini.</div>
+              <div className="small text-secondary">Pilih jenis seblak dan tingkat pedas untuk orang ini.</div>
             </div>
             <span className="menu-live-summary" aria-live="polite">
               <i className="bi bi-sliders2"></i>
               <span>{aktifJenis.nama}</span>
               <span className="menu-live-dot" />
-              <span>{aktifRasa.nama}</span>
-              <span className="menu-live-dot" />
-              <span>L{current.level}</span>
+              <span>Lvl {current.level} - {aktifLevel.label}</span>
             </span>
           </div>
-
-          <div className="row g-2 mt-1">
-            {kuahList.map((k, idx) => (
-              <div className="col-6 col-md-3" key={k.id}>
-                <button
-                  type="button"
-                  className={`menu-sauce-card${current.kuahId === k.id ? ' is-selected' : ''}`}
-                  onClick={() => { ubahOrang(active, { kuahId: k.id }); setCartError(''); }}
-                  aria-pressed={current.kuahId === k.id}
-                  data-kuah-id={k.id}
-                >
-                  <span className="menu-sauce-icon"><i className={`bi ${KUAH_ICONS[idx % KUAH_ICONS.length]}`}></i></span>
-                  <span className="menu-sauce-body">
-                    <span className="menu-sauce-name">{k.nama}</span>
-                    <span className="menu-sauce-price">{k.harga > 0 ? rp(k.harga) : 'Gratis'}</span>
-                  </span>
-                  <span className="menu-sauce-check"><i className="bi bi-check-lg"></i></span>
-                </button>
-              </div>
-            ))}
-          </div>
-
-          <hr className="menu-sep" />
 
           <div className="menu-option-block">
             <div className="menu-option-head">
               <div className="menu-option-title"><i className="bi bi-bowl-hot"></i> Jenis Seblak</div>
-              <div className="menu-option-hint">Tekstur kuah</div>
+              <div className="menu-option-hint">Pilih tekstur kuah</div>
             </div>
-            <div className="row g-2">
+            <div className="menu-jenis-grid">
               {JENIS_SEBLAK.map((j) => (
-                <div className="col-6" key={j.id}>
-                  <button
-                    type="button"
-                    className={`menu-type-card${current.jenis === j.id ? ' is-selected' : ''}`}
-                    onClick={() => ubahOrang(active, { jenis: j.id })}
-                    aria-pressed={current.jenis === j.id}
-                    data-jenis={j.id}
-                  >
-                    <span className="menu-type-icon"><i className={`bi ${j.icon}`}></i></span>
-                    <span className="menu-type-body">
-                      <span className="menu-type-name">{j.nama}</span>
-                      <span className="menu-type-desc">{j.desc}</span>
-                    </span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="menu-option-block mt-3">
-            <div className="menu-option-head">
-              <div className="menu-option-title"><i className="bi bi-stars"></i> Rasa</div>
-              <div className="menu-option-hint">Pilih satu rasa utama</div>
-            </div>
-            <div className="menu-rasa-grid" role="group" aria-label="Pilih rasa seblak">
-              {RASA.map((r) => (
                 <button
+                  key={j.id}
                   type="button"
-                  key={r.id}
-                  className={`menu-rasa-chip${current.rasa === r.id ? ' is-selected' : ''}`}
-                  onClick={() => ubahOrang(active, { rasa: r.id })}
-                  aria-pressed={current.rasa === r.id}
-                  data-rasa={r.id}
+                  className={`menu-type-card${current.jenis === j.id ? ' is-selected' : ''}`}
+                  onClick={() => { ubahOrang(active, { jenis: j.id }); setCartError(''); }}
+                  aria-pressed={current.jenis === j.id}
+                  data-jenis={j.id}
                 >
-                  <i className={`bi ${r.icon}`}></i>{r.nama}
+                  <span className="menu-type-icon"><i className={`bi ${j.icon}`}></i></span>
+                  <span className="menu-type-body">
+                    <span className="menu-type-name">{j.nama}</span>
+                    <span className="menu-type-desc">{j.desc}</span>
+                  </span>
+                  <span className="menu-type-check"><i className="bi bi-check-lg"></i></span>
                 </button>
               ))}
             </div>
@@ -610,25 +550,14 @@ export default function Menu({
 
           <div className="menu-level-block">
             <div className="menu-level-head">
-              <label className="menu-level-title" htmlFor="menu-level">
-                Tingkat Pedas: Level {current.level} <span>({aktifLevel.label})</span>
-              </label>
+              <div className="menu-level-title">
+                Tingkat Pedas: Lvl {current.level} - <span>{aktifLevel.label}</span>
+              </div>
               <span className="spice-pill" data-level={current.level} style={{ background: aktifLevel.color, color: current.level >= 4 ? '#fff' : '#450a0a' }}>
                 <i className="bi bi-fire"></i>{aktifLevel.label}
               </span>
             </div>
-            <input
-              id="menu-level"
-              type="range"
-              className="form-range spice-range"
-              min="0"
-              max="5"
-              step="1"
-              value={current.level}
-              onChange={(e) => ubahOrang(active, { level: +e.target.value })}
-              aria-valuetext={`Level ${current.level} ${aktifLevel.label}`}
-            />
-            <SpiceScale level={current.level} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
+            <LevelGrid levels={daftarLevel} value={current.level} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
           </div>
         </div>
       </div>
@@ -715,57 +644,31 @@ export default function Menu({
               <div className="cart-option-box mb-3">
                 <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                   <h6 className="fw-bold mb-0">Racikan {current.nama || `Orang ${active + 1}`}</h6>
-                  <span className={`badge text-bg-light border ${current.kuahId ? 'text-success' : 'text-danger'}`}>
-                    {current.kuahId ? 'Kuah dipilih' : 'Kuah belum dipilih'}
+                  <span className="badge text-bg-light border text-secondary">
+                    {totalsPerOrang[active]?.count || 0} item dipilih
                   </span>
                 </div>
-                <div className="row g-2 mb-3">
-                  <div className="col-6">
-                    <label className="form-label small fw-semibold mb-1" htmlFor="cart-jenis">Jenis Seblak</label>
-                    <select
-                      id="cart-jenis"
-                      className="form-select form-select-sm"
-                      value={current.jenis}
-                      onChange={(e) => ubahOrang(active, { jenis: e.target.value })}
-                    >
-                      {JENIS_SEBLAK.map((j) => <option key={j.id} value={j.id}>{j.nama}</option>)}
-                    </select>
-                  </div>
-                  <div className="col-6">
-                    <label className="form-label small fw-semibold mb-1" htmlFor="cart-rasa">Rasa</label>
-                    <select
-                      id="cart-rasa"
-                      className="form-select form-select-sm"
-                      value={current.rasa}
-                      onChange={(e) => ubahOrang(active, { rasa: e.target.value })}
-                    >
-                      {RASA.map((r) => <option key={r.id} value={r.id}>{r.nama}</option>)}
-                    </select>
-                  </div>
+                <div className="mb-3">
+                  <label className="form-label small fw-semibold mb-1" htmlFor="cart-jenis">Jenis Seblak</label>
+                  <select
+                    id="cart-jenis"
+                    className="form-select form-select-sm"
+                    value={current.jenis}
+                    onChange={(e) => ubahOrang(active, { jenis: e.target.value })}
+                  >
+                    {JENIS_SEBLAK.map((j) => <option key={j.id} value={j.id}>{j.nama}</option>)}
+                  </select>
                 </div>
-                <label className="form-label small fw-semibold mb-1" htmlFor="cart-kuah">Jenis Kuah</label>
-                <select
-                  id="cart-kuah"
-                  className="form-select form-select-sm mb-3"
-                  value={current.kuahId ?? ''}
-                  onChange={(e) => { ubahOrang(active, { kuahId: e.target.value ? +e.target.value : null }); setCartError(''); }}
-                >
-                  <option value="">Pilih kuah…</option>
-                  {kuahList.map((k) => (
-                    <option key={k.id} value={k.id}>{k.nama} {k.harga > 0 ? `(+${rp(k.harga)})` : '(Gratis)'}</option>
-                  ))}
-                </select>
 
                 <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                  <label className="form-label small fw-semibold mb-0" htmlFor="cart-level">
-                    Tingkat Pedas: Level {current.level} <span className="text-secondary">({aktifLevel.label})</span>
-                  </label>
+                  <div className="form-label small fw-semibold mb-0">
+                    Tingkat Pedas: Lvl {current.level} - <span className="text-secondary">{aktifLevel.label}</span>
+                  </div>
                   <span className="spice-pill" data-level={current.level} style={{ background: aktifLevel.color, color: current.level >= 4 ? '#fff' : '#450a0a' }}>
                     <i className="bi bi-fire"></i>{aktifLevel.label}
                   </span>
                 </div>
-                <input id="cart-level" type="range" className="form-range spice-range" min="0" max="5" step="1" value={current.level} onChange={(e) => ubahOrang(active, { level: +e.target.value })} />
-                <SpiceScale level={current.level} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
+                <LevelGrid levels={daftarLevel} value={current.level} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
 
                 <label className="form-label small fw-semibold mb-1" htmlFor="cart-note">Catatan Pesanan</label>
                 <input
@@ -792,7 +695,6 @@ export default function Menu({
                 </div>
               ) : people.map((p, index) => {
                 const t = totalsPerOrang[index];
-                const pKuah = kuahList.find((k) => k.id === p.kuahId);
                 const pLevel = levelInfo(p.level);
                 const itemList = Object.values(p.items || {}).sort((a, b) => a.id - b.id);
                 return (
@@ -809,9 +711,7 @@ export default function Menu({
                     </div>
                     <div className="cart-person-meta">
                       <span>{jenisInfo(p.jenis).nama}</span>
-                      <span>{pKuah?.nama || 'Kuah belum dipilih'}</span>
-                      <span>{rasaInfo(p.rasa).nama}</span>
-                      <span>L{p.level} · {pLevel.short}</span>
+                      <span>Lvl {p.level} - {pLevel.label}</span>
                     </div>
 
                     {itemList.length === 0 ? (
@@ -859,11 +759,11 @@ export default function Menu({
                                 className="form-control form-control-sm"
                                 value={it.catatan || ''}
                                 maxLength={100}
-                                placeholder="Contoh: tanpa sawi, kuah dipisah"
+                                placeholder="Contoh: tanpa sawi, dipotong kecil"
                                 onChange={(e) => catatanItem(index, it.id, e.target.value)}
                               />
                               <div className="small text-secondary mt-1">
-                                Kuah &amp; level pedas berlaku untuk racikan {p.nama || `Orang ${index + 1}`} dan dapat diubah di bagian Racikan.
+                                Jenis seblak &amp; level pedas berlaku untuk racikan {p.nama || `Orang ${index + 1}`} dan dapat diubah di bagian Racikan.
                               </div>
                             </div>
                           )}
@@ -883,9 +783,6 @@ export default function Menu({
             <div className="cart-drawer-footer">
               {cartError && <div className="alert alert-warning py-2 small mb-2">{cartError}</div>}
               <div className="d-flex justify-content-between small text-secondary"><span>Subtotal item ({totals.count})</span><span>{rp(totals.sub)}</span></div>
-              {totals.kuahHarga > 0 && (
-                <div className="d-flex justify-content-between small text-secondary"><span>Total kuah</span><span>{rp(totals.kuahHarga)}</span></div>
-              )}
               {totals.sur > 0 && (
                 <div className="d-flex justify-content-between small text-secondary"><span>Biaya tambahan level</span><span>{rp(totals.sur)}</span></div>
               )}

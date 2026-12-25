@@ -40,7 +40,12 @@ class StaffAuthController extends Controller
                 $nama = $row->{$cfg['nama']};
                 $aktif = property_exists($row, 'aktif') ? (bool) $row->aktif : true;
                 if (! $aktif) {
-                    return back()->withErrors(['username' => 'Akun ini nonaktif. Hubungi pemilik.']);
+                    return back()->withErrors(['username' => 'Akun ini nonaktif. Hubungi admin.']);
+                }
+
+                // Kompatibilitas untuk data lama yang masih menyimpan role pemilik.
+                if ($role === 'pemilik') {
+                    $role = 'admin';
                 }
 
                 $identitas = ['id' => $row->id, 'role' => $role, 'nama' => $nama, 'table' => $table];
@@ -92,7 +97,15 @@ class StaffAuthController extends Controller
         $staf = $request->attributes->get('staf');
         $data = $request->validate([
             'current_password' => 'required|string',
-            'password' => 'required|string|min:6|confirmed',
+            'password' => [
+                'required', 'string', 'min:8', 'confirmed', 'different:current_password',
+                'regex:/^(?=.*[A-Za-z])(?=.*\d).+$/',
+            ],
+        ], [
+            'password.min' => 'Kata sandi baru minimal 8 karakter.',
+            'password.regex' => 'Kata sandi baru harus memuat huruf dan angka.',
+            'password.different' => 'Kata sandi baru harus berbeda dari kata sandi saat ini.',
+            'password.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
         ]);
 
         $row = DB::table($staf['table'])->where('id', $staf['id'])->first();
@@ -125,7 +138,16 @@ class StaffAuthController extends Controller
             $peran[$utama['role']] = $utama;
         }
 
-        return $peran;
+        $bersih = [];
+        foreach ($peran as $role => $identitas) {
+            if (is_array($identitas) && ($identitas['role'] ?? null) === 'pemilik') {
+                $identitas['role'] = 'admin';
+                $role = 'admin';
+            }
+            $bersih[$role] = $identitas;
+        }
+
+        return $bersih;
     }
 
     private function redirectByRole(string $role)

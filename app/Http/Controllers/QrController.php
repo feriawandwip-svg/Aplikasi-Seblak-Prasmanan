@@ -94,9 +94,6 @@ class QrController extends Controller
 
     private function guard(Request $request): void
     {
-        $staf = $request->attributes->get('staf');
-        if (($staf['role'] ?? null) === 'pemilik') {
-            abort(back()->with('error', 'Mode baca saja.'));
-        }
+        // Setelah role pemilik disatukan ke admin, seluruh staf memiliki akses penuh.
     }
 }

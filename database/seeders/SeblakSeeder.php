@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class SeblakSeeder extends Seeder
 {
@@ -278,8 +279,21 @@ class SeblakSeeder extends Seeder
         if (DB::table('pengguna')->count() === 0) {
             DB::table('pengguna')->insert([
                 ['nama' => 'Admin Utama', 'username' => 'admin', 'password' => '$2y$10$8TlrL4NkY2hTp43/FLPT7.vUIu2PGHS2.0NIdS.EJzc21emZefU.q', 'role' => 'admin'],
-                ['nama' => 'Pemilik Seblak', 'username' => 'pemilik', 'password' => '$2y$10$zRILbRLmatisQYTRUWRpQuz1GpiigoYGEm1hte/N9cLtG3jcfdMt2', 'role' => 'pemilik'],
             ]);
+        } else {
+            DB::table('pengguna')->where('role', 'pemilik')->update(['role' => 'admin']);
+        }
+
+        if (Schema::hasTable('bagian') && DB::table('bagian')->count() === 0) {
+            $sekarang = now();
+            foreach (['Kasir', 'Dapur', 'Pelayanan'] as $namaBagian) {
+                DB::table('bagian')->insert([
+                    'nama' => $namaBagian,
+                    'aktif' => 1,
+                    'dibuat_pada' => $sekarang,
+                    'diperbarui_pada' => $sekarang,
+                ]);
+            }
         }
     }
 }

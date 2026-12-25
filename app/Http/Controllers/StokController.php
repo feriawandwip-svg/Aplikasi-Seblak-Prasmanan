@@ -35,10 +35,7 @@ class StokController extends Controller
 
     private function guard(Request $request)
     {
-        $staf = $request->attributes->get('staf');
-        if ($staf['role'] === 'pemilik') {
-            abort(back()->with('error', 'Mode baca saja.'));
-        }
+        // Setelah role pemilik disatukan ke admin, seluruh staf memiliki akses penuh.
     }
 
     public function storeKategori(Request $request)

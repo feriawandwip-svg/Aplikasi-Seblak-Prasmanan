@@ -265,7 +265,8 @@ function MenuEditor({ editMenu, setEditMenu, kategori, saveMenu }) {
 }
 
 export default function Stok({ staf, kategori, kuah, meja }) {
-  const readOnly = staf?.role === 'pemilik';
+  // Peran pemilik sudah disatukan ke admin: seluruh staf memiliki akses penuh.
+  const readOnly = false;
   const [showManage, setShowManage] = useState(false);
   const [editKat, setEditKat] = useState(null);
   const [editMenu, setEditMenu] = useState(null);

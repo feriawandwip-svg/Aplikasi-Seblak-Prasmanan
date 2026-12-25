@@ -27,7 +27,8 @@ export const levelLabel = (level) => LEVEL_LABELS[Number(level)] || `Level ${lev
 
 export const JENIS_SEBLAK_LABELS = {
   nyemek: 'Nyemek',
-  kuah: 'Kuah',
+  kuah: 'Kuah Biasa',
+  kuah_banyak: 'Kuah Banyak',
 };
 
 export const jenisSeblakLabel = (value) => JENIS_SEBLAK_LABELS[value] || 'Belum tercatat';

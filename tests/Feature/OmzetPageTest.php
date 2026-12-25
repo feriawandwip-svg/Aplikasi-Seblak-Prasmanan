@@ -23,12 +23,12 @@ class OmzetPageTest extends TestCase
         $this->travelTo(Carbon::create(2026, 12, 13, 10, 0, 0));
     }
 
-    public function test_omzet_page_is_available_to_kasir_admin_and_pemilik_requires_staff_auth(): void
+    public function test_omzet_page_is_available_to_kasir_and_admin_and_requires_staff_auth(): void
     {
         // tanpa sesi diarahkan ke login.
         $this->get(route('omzet.index'))->assertRedirect(route('staff.login'));
 
-        foreach (['kasir', 'admin', 'pemilik'] as $role) {
+        foreach (['kasir', 'admin'] as $role) {
             $this->withSession($this->sesi($role))
                 ->get(route('omzet.index'))
                 ->assertOk()
@@ -174,7 +174,7 @@ class OmzetPageTest extends TestCase
 
     public function test_invalid_or_future_filters_fall_back_to_today_and_the_current_month(): void
     {
-        $this->withSession($this->sesi('pemilik'))
+        $this->withSession($this->sesi('admin'))
             ->get(route('omzet.index', ['tanggal' => '2026-11-31', 'bulan' => '2027-01']))
             ->assertOk()
             ->assertInertia(function (Assert $page) {
@@ -184,7 +184,7 @@ class OmzetPageTest extends TestCase
                 $this->assertSame('2026-12', $props['filters']['bulan']);
             });
 
-        $this->withSession($this->sesi('pemilik'))
+        $this->withSession($this->sesi('admin'))
             ->get(route('omzet.index', ['tanggal' => 'bukan-tanggal', 'bulan' => '2026-13']))
             ->assertOk()
             ->assertInertia(function (Assert $page) {
@@ -202,10 +202,10 @@ class OmzetPageTest extends TestCase
     {
         return [
             'sbl_staf' => [
-                'id' => $role === 'pemilik' ? 1 : 2,
+                'id' => 2,
                 'role' => $role,
                 'nama' => 'Staf '.ucfirst($role),
-                'table' => $role === 'pemilik' ? 'pengguna' : $role,
+                'table' => $role === 'admin' ? 'pengguna' : $role,
             ],
         ];
     }

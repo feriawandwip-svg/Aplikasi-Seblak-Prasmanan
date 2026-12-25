@@ -4,7 +4,6 @@ import { useState } from 'react';
 const DEMO_ACCOUNTS = [
   { role: 'Kasir', username: 'kasir', password: 'kasir123' },
   { role: 'Admin', username: 'admin', password: 'admin123' },
-  { role: 'Pemilik', username: 'pemilik', password: 'pemilik123' },
 ];
 
 function Chili({ className }) {
@@ -195,7 +194,7 @@ export default function Login({ sesiAktif }) {
             <div className="staff-login-panel">
               <div className="login-card">
                 <h1 className="login-title">Masuk Staf</h1>
-                <p className="login-subtitle">Kasir, admin, dan pemilik dalam satu pintu.</p>
+                <p className="login-subtitle">Kasir dan admin dalam satu pintu.</p>
 
                 {sesiAktif && (
                   <div className="login-active-session" role="status">
@@ -279,7 +278,7 @@ export default function Login({ sesiAktif }) {
 
                   {showResetHint && (
                     <div className="login-hint" role="status">
-                      Hubungi admin atau pemilik untuk mengatur ulang kata sandi staf.
+                      Akun karyawan baru memakai kata sandi awal 12345678. Ubah kata sandi sendiri melalui menu Kata Sandi setelah masuk.
                     </div>
                   )}
 

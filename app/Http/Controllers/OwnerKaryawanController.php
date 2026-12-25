@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Bagian;
 use App\Models\Kasir;
-use App\Models\Pengguna;
+use App\Models\Pesanan;
 use App\Support\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,29 +15,30 @@ use Inertia\Inertia;
 
 class OwnerKaryawanController extends Controller
 {
+    private const PASSWORD_AWAL = '12345678';
+
     public function index(Request $request)
     {
-        $this->authorizeOwner($request);
+        $this->authorizeAdmin($request);
 
         $bagian = Bagian::orderBy('nama')->get()->map(fn ($b) => [
             'id' => $b->id,
             'nama' => $b->nama,
             'aktif' => (bool) $b->aktif,
-            'jumlah_karyawan' => Kasir::where('bagian_id', $b->id)->count() + Pengguna::where('bagian_id', $b->id)->count(),
+            'jumlah_karyawan' => Kasir::where('bagian_id', $b->id)->count(),
         ])->values();
-
-        $karyawan = $this->karyawanRows();
 
         return Inertia::render('Staff/Owner/Karyawan', [
             'staf' => $request->attributes->get('staf'),
             'bagian' => $bagian,
-            'karyawan' => $karyawan,
+            'karyawan' => $this->karyawanRows(),
+            'kata_sandi_awal' => self::PASSWORD_AWAL,
         ]);
     }
 
     public function storeBagian(Request $request)
     {
-        $this->authorizeOwner($request);
+        $this->authorizeAdmin($request);
         $data = $request->validate([
             'nama' => ['required', 'string', 'max:80', Rule::unique('bagian', 'nama')],
             'aktif' => ['nullable', 'boolean'],
@@ -57,7 +58,7 @@ class OwnerKaryawanController extends Controller
 
     public function updateBagian(Request $request, $id)
     {
-        $this->authorizeOwner($request);
+        $this->authorizeAdmin($request);
         $bagian = Bagian::findOrFail($id);
         $data = $request->validate([
             'nama' => ['required', 'string', 'max:80', Rule::unique('bagian', 'nama')->ignore($bagian->id)],
@@ -78,10 +79,10 @@ class OwnerKaryawanController extends Controller
 
     public function destroyBagian(Request $request, $id)
     {
-        $this->authorizeOwner($request);
+        $this->authorizeAdmin($request);
         $bagian = Bagian::findOrFail($id);
 
-        $dipakai = Kasir::where('bagian_id', $bagian->id)->exists() || Pengguna::where('bagian_id', $bagian->id)->exists();
+        $dipakai = Kasir::where('bagian_id', $bagian->id)->exists();
         if ($dipakai) {
             return back()->with('error', 'Bagian masih dipakai karyawan. Nonaktifkan atau pindahkan karyawan terlebih dahulu.');
         }
@@ -94,109 +95,127 @@ class OwnerKaryawanController extends Controller
         return back()->with('ok', 'Bagian dihapus.');
     }
 
+    /**
+     * Admin membuat data karyawan sekaligus akun login Kasir dengan kata sandi
+     * awal otomatis. Admin tidak pernah menentukan atau mengubah kata sandi
+     * karyawan; perubahan hanya dapat dilakukan karyawan sendiri.
+     */
     public function storeKaryawan(Request $request)
     {
-        $this->authorizeOwner($request);
+        $this->authorizeAdmin($request);
         $data = $this->validateKaryawan($request);
 
-        $table = $this->tableForRole($data['role']);
-        $payload = $this->karyawanPayload($data, $table, true);
+        $id = DB::transaction(function () use ($data) {
+            return DB::table('kasir')->insertGetId([
+                'kode_karyawan' => ($data['kode_karyawan'] ?? null) ?: null,
+                'nama_kasir' => $data['nama'],
+                'kontak' => ($data['kontak'] ?? null) ?: null,
+                'tanggal_masuk' => ($data['tanggal_masuk'] ?? null) ?: now()->toDateString(),
+                'alamat' => ($data['alamat'] ?? null) ?: null,
+                'catatan' => ($data['catatan'] ?? null) ?: null,
+                'bagian_id' => ($data['bagian_id'] ?? null) ?: null,
+                'username' => $data['username'],
+                'password' => Hash::make(self::PASSWORD_AWAL),
+                'aktif' => (bool) ($data['aktif'] ?? true),
+            ]);
+        });
 
-        $id = DB::table($table)->insertGetId($payload);
-        AuditLog::record($request, 'create', 'karyawan', "Menambah karyawan {$payload[$this->nameColumn($table)]}", [
-            'role' => $data['role'], 'username' => $data['username'], 'table' => $table,
-        ], $table, (int) $id);
+        AuditLog::record($request, 'create', 'karyawan', "Menambah karyawan {$data['nama']}", [
+            'username' => $data['username'], 'role' => 'kasir', 'table' => 'kasir',
+        ], 'kasir', (int) $id);
 
-        return back()->with('ok', 'Karyawan ditambahkan.');
+        return back()->with('ok', 'Karyawan ditambahkan. Akun kasir otomatis dibuat dengan kata sandi awal '.self::PASSWORD_AWAL.'.');
     }
 
     public function updateKaryawan(Request $request, string $table, int $id)
     {
-        $this->authorizeOwner($request);
-        $row = $this->findKaryawanOrFail($table, $id);
-        $data = $this->validateKaryawan($request, $table, $id);
+        $this->authorizeAdmin($request);
+        $this->karyawanRow($table, $id);
+        $data = $this->validateKaryawan($request, $id);
 
-        $targetTable = $this->tableForRole($data['role']);
-        $payload = $this->karyawanPayload($data, $targetTable, false);
-
-        // Jika role berpindah antar tabel (kasir <-> pengguna), pindahkan record.
-        if ($targetTable !== $table) {
-            DB::transaction(function () use ($table, $id, $targetTable, $payload, $row) {
-                // pertahankan password lama jika tidak diisi
-                if (empty($payload['password'])) {
-                    $payload['password'] = $row->password;
-                }
-                $newId = DB::table($targetTable)->insertGetId($payload);
-                DB::table($table)->where('id', $id)->delete();
-                // update reference id_kasir jika pindah dari kasir; tidak dipaksa untuk histori snapshot
-                if ($table === 'kasir') {
-                    // biarkan id_kasir lama apa adanya; snapshot/nama persetujuan sudah tersimpan di pesanan.
-                }
-            });
-        } else {
-            if (empty($payload['password'])) {
-                unset($payload['password']);
-            }
-            DB::table($table)->where('id', $id)->update($payload);
-        }
+        DB::table('kasir')->where('id', $id)->update([
+            'kode_karyawan' => ($data['kode_karyawan'] ?? null) ?: null,
+            'nama_kasir' => $data['nama'],
+            'kontak' => ($data['kontak'] ?? null) ?: null,
+            'tanggal_masuk' => ($data['tanggal_masuk'] ?? null) ?: null,
+            'alamat' => ($data['alamat'] ?? null) ?: null,
+            'catatan' => ($data['catatan'] ?? null) ?: null,
+            'bagian_id' => ($data['bagian_id'] ?? null) ?: null,
+            'username' => $data['username'],
+            'aktif' => (bool) ($data['aktif'] ?? true),
+        ]);
 
         AuditLog::record($request, 'update', 'karyawan', "Memperbarui karyawan {$data['nama']}", [
-            'role' => $data['role'], 'username' => $data['username'], 'table' => $targetTable, 'aktif' => (bool) ($data['aktif'] ?? false),
-        ], $targetTable, $id);
+            'username' => $data['username'], 'table' => 'kasir', 'aktif' => (bool) ($data['aktif'] ?? true),
+        ], 'kasir', $id);
 
         return back()->with('ok', 'Data karyawan diperbarui.');
     }
 
-    public function resetPassword(Request $request, string $table, int $id)
+    /**
+     * Menghapus data karyawan sekaligus akun login kasirnya dalam satu
+     * transaksi. Snapshot nama pada pesanan/riwayat persetujuan sengaja tidak
+     * diubah agar audit log tetap utuh.
+     */
+    public function destroyKaryawan(Request $request, string $table, int $id)
     {
-        $this->authorizeOwner($request);
-        $this->findKaryawanOrFail($table, $id);
-        $data = $request->validate([
-            'password' => ['required', 'string', 'min:6', 'confirmed'],
-        ]);
+        $this->authorizeAdmin($request);
+        $row = $this->karyawanRow($table, $id);
+        $nama = $row->nama_kasir;
 
-        DB::table($table)->where('id', $id)->update(['password' => Hash::make($data['password'])]);
-        AuditLog::record($request, 'reset_password', 'karyawan', 'Reset password karyawan', ['table' => $table], $table, $id);
+        DB::transaction(function () use ($id) {
+            // FK id_kasir memakai nullOnDelete; pastikan juga aman di semua driver.
+            Pesanan::where('id_kasir', $id)->update(['id_kasir' => null]);
+            DB::table('kasir')->where('id', $id)->delete();
+        });
 
-        return back()->with('ok', 'Password karyawan direset.');
+        $this->hapusIdentitasSesi($request, $id);
+        AuditLog::record($request, 'delete', 'karyawan', "Menghapus karyawan {$nama}", [
+            'username' => $row->username, 'table' => 'kasir',
+        ], 'kasir', $id);
+
+        return back()->with('ok', 'Karyawan dan akun login kasirnya dihapus.');
     }
 
     public function toggleKaryawan(Request $request, string $table, int $id)
     {
-        $this->authorizeOwner($request);
-        $row = $this->findKaryawanOrFail($table, $id);
+        $this->authorizeAdmin($request);
+        $row = $this->karyawanRow($table, $id);
         $aktif = ! (bool) ($row->aktif ?? true);
 
-        // Jangan nonaktifkan diri sendiri.
         $staf = $request->attributes->get('staf');
-        if (is_array($staf) && ($staf['table'] ?? null) === $table && (int) ($staf['id'] ?? 0) === $id && ! $aktif) {
+        if (! $aktif && is_array($staf) && ($staf['table'] ?? null) === 'kasir' && (int) ($staf['id'] ?? 0) === $id) {
             return back()->with('error', 'Akun sendiri tidak bisa dinonaktifkan.');
         }
 
-        DB::table($table)->where('id', $id)->update(['aktif' => $aktif]);
-        AuditLog::record($request, $aktif ? 'activate' : 'deactivate', 'karyawan', ($aktif ? 'Mengaktifkan ' : 'Menonaktifkan ').'karyawan '.($row->{$this->nameColumn($table)} ?? ''), [
-            'table' => $table, 'aktif' => $aktif,
-        ], $table, $id);
+        DB::table('kasir')->where('id', $id)->update(['aktif' => $aktif]);
+        AuditLog::record($request, $aktif ? 'activate' : 'deactivate', 'karyawan', ($aktif ? 'Mengaktifkan ' : 'Menonaktifkan ').'karyawan '.$row->nama_kasir, [
+            'table' => 'kasir', 'aktif' => $aktif,
+        ], 'kasir', $id);
 
         return back()->with('ok', $aktif ? 'Karyawan diaktifkan.' : 'Karyawan dinonaktifkan.');
     }
 
-    private function authorizeOwner(Request $request): void
+    private function authorizeAdmin(Request $request): void
     {
         $staf = $request->attributes->get('staf');
-        if (! is_array($staf) || ($staf['role'] ?? null) !== 'pemilik') {
+        if (! is_array($staf) || ($staf['role'] ?? null) !== 'admin') {
             abort(403);
         }
     }
 
-    private function tableForRole(string $role): string
+    private function karyawanRow(string $table, int $id): object
     {
-        return $role === 'kasir' ? 'kasir' : 'pengguna';
-    }
+        if ($table !== 'kasir') {
+            abort(404);
+        }
 
-    private function nameColumn(string $table): string
-    {
-        return $table === 'kasir' ? 'nama_kasir' : 'nama';
+        $row = DB::table('kasir')->where('id', $id)->first();
+        if (! $row) {
+            abort(404);
+        }
+
+        return $row;
     }
 
     /**
@@ -206,134 +225,95 @@ class OwnerKaryawanController extends Controller
     {
         $bagian = Bagian::pluck('nama', 'id');
 
-        $kasir = DB::table('kasir')->orderBy('nama_kasir')->get()->map(fn ($r) => [
+        return DB::table('kasir')->orderBy('nama_kasir')->get()->map(fn ($r) => [
             'key' => 'kasir-'.$r->id,
             'id' => (int) $r->id,
             'table' => 'kasir',
             'kode_karyawan' => $r->kode_karyawan ?? null,
             'nama' => $r->nama_kasir,
             'kontak' => $r->kontak ?? null,
-            'bagian_id' => isset($r->bagian_id) ? ($r->bagian_id ? (int) $r->bagian_id : null) : null,
+            'tanggal_masuk' => $r->tanggal_masuk ?? null,
+            'alamat' => $r->alamat ?? null,
+            'catatan' => $r->catatan ?? null,
+            'bagian_id' => isset($r->bagian_id) && $r->bagian_id ? (int) $r->bagian_id : null,
             'bagian_nama' => isset($r->bagian_id) && $r->bagian_id ? ($bagian[$r->bagian_id] ?? null) : null,
             'username' => $r->username,
             'role' => 'kasir',
             'aktif' => (bool) ($r->aktif ?? true),
-        ]);
-
-        $pengguna = DB::table('pengguna')->orderBy('nama')->get()->map(fn ($r) => [
-            'key' => 'pengguna-'.$r->id,
-            'id' => (int) $r->id,
-            'table' => 'pengguna',
-            'kode_karyawan' => $r->kode_karyawan ?? null,
-            'nama' => $r->nama,
-            'kontak' => $r->kontak ?? null,
-            'bagian_id' => isset($r->bagian_id) ? ($r->bagian_id ? (int) $r->bagian_id : null) : null,
-            'bagian_nama' => isset($r->bagian_id) && $r->bagian_id ? ($bagian[$r->bagian_id] ?? null) : null,
-            'username' => $r->username,
-            'role' => $r->role,
-            'aktif' => (bool) ($r->aktif ?? true),
-        ]);
-
-        return $kasir->concat($pengguna)->sortBy([['nama', 'asc'], ['role', 'asc']])->values()->all();
+        ])->values()->all();
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function validateKaryawan(Request $request, ?string $table = null, ?int $id = null): array
+    private function validateKaryawan(Request $request, ?int $id = null): array
     {
+        // Penjagaan eksplisit: admin tidak boleh mengirim kata sandi/role karyawan.
+        if ($request->exists('password') || $request->exists('password_confirmation')) {
+            throw ValidationException::withMessages([
+                'password' => 'Admin tidak diizinkan mengatur atau mengubah kata sandi karyawan.',
+            ]);
+        }
+        if ($request->exists('role')) {
+            throw ValidationException::withMessages([
+                'role' => 'Akun karyawan selalu dibuat dengan peran kasir.',
+            ]);
+        }
+
         $data = $request->validate([
             'kode_karyawan' => ['nullable', 'string', 'max:30'],
             'nama' => ['required', 'string', 'max:80'],
             'kontak' => ['nullable', 'string', 'max:50'],
+            'tanggal_masuk' => ['nullable', 'date'],
+            'alamat' => ['nullable', 'string', 'max:255'],
+            'catatan' => ['nullable', 'string', 'max:255'],
             'bagian_id' => ['nullable', 'integer', 'exists:bagian,id'],
-            'role' => ['required', 'string', Rule::in(['kasir', 'admin', 'pemilik'])],
             'username' => ['required', 'string', 'max:50', 'alpha_dash'],
-            'password' => [$table && $id ? 'nullable' : 'required', 'string', 'min:6', 'confirmed'],
             'aktif' => ['nullable', 'boolean'],
         ]);
 
-        $this->ensureUnique($data['username'], $data['kode_karyawan'] ?? null, $table, $id);
+        $this->ensureUnique($data['username'], $data['kode_karyawan'] ?? null, $id);
 
         return $data;
     }
 
-    private function ensureUnique(string $username, ?string $kode, ?string $table, ?int $id): void
+    private function ensureUnique(string $username, ?string $kode, ?int $id): void
     {
         foreach (['kasir', 'pengguna'] as $tbl) {
             $q = DB::table($tbl)->where('username', $username);
-            if ($table === $tbl && $id) {
-                $q->where('id', '!=', $id);
-            }
-            if ($q->exists()) {
-                abort(back()->withErrors(['username' => 'Username sudah dipakai.'])->getTargetUrl() ? 302 : 422);
-            }
-        }
-        // Simpler explicit check with validator-like response
-        foreach (['kasir', 'pengguna'] as $tbl) {
-            $q = DB::table($tbl)->where('username', $username);
-            if ($table === $tbl && $id) {
+            if ($id && $tbl === 'kasir') {
                 $q->where('id', '!=', $id);
             }
             if ($q->exists()) {
                 throw ValidationException::withMessages(['username' => 'Username sudah dipakai.']);
             }
-            if ($kode) {
-                $q2 = DB::table($tbl)->where('kode_karyawan', $kode);
-                if ($table === $tbl && $id) {
-                    $q2->where('id', '!=', $id);
-                }
-                if ($q2->exists()) {
-                    throw ValidationException::withMessages(['kode_karyawan' => 'Kode karyawan sudah dipakai.']);
-                }
+        }
+
+        if ($kode) {
+            $q = DB::table('kasir')->where('kode_karyawan', $kode);
+            if ($id) {
+                $q->where('id', '!=', $id);
+            }
+            if ($q->exists()) {
+                throw ValidationException::withMessages(['kode_karyawan' => 'Kode karyawan sudah dipakai.']);
             }
         }
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function karyawanPayload(array $data, string $table, bool $isCreate): array
+    private function hapusIdentitasSesi(Request $request, int $id): void
     {
-        $nameCol = $this->nameColumn($table);
-        $payload = [
-            'kode_karyawan' => $data['kode_karyawan'] ?: null,
-            $nameCol => $data['nama'],
-            'kontak' => $data['kontak'] ?: null,
-            'bagian_id' => $data['bagian_id'] ?: null,
-            'username' => $data['username'],
-            'aktif' => (bool) ($data['aktif'] ?? true),
-        ];
-
-        if (! empty($data['password'])) {
-            $payload['password'] = Hash::make($data['password']);
-        } elseif ($isCreate) {
-            $payload['password'] = Hash::make('password123');
-        }
-
-        if ($table === 'pengguna') {
-            $payload['role'] = $data['role'] === 'kasir' ? 'admin' : $data['role'];
-            // kasir role should not be stored in pengguna; but guard
-            if ($data['role'] === 'kasir') {
-                $payload['role'] = 'admin';
-            } else {
-                $payload['role'] = $data['role'];
+        $bersih = [];
+        foreach ((array) $request->session()->get('sbl_staf_peran', []) as $role => $identitas) {
+            if (is_array($identitas) && ($identitas['table'] ?? null) === 'kasir' && (int) ($identitas['id'] ?? 0) === $id) {
+                continue;
             }
+            $bersih[$role] = $identitas;
         }
+        $request->session()->put('sbl_staf_peran', $bersih);
 
-        return $payload;
-    }
-
-    private function findKaryawanOrFail(string $table, int $id): object
-    {
-        if (! in_array($table, ['kasir', 'pengguna'], true)) {
-            abort(404);
+        $utama = $request->session()->get('sbl_staf');
+        if (is_array($utama) && ($utama['table'] ?? null) === 'kasir' && (int) ($utama['id'] ?? 0) === $id) {
+            $request->session()->forget('sbl_staf');
         }
-        $row = DB::table($table)->where('id', $id)->first();
-        if (! $row) {
-            abort(404);
-        }
-
-        return $row;
     }
 }

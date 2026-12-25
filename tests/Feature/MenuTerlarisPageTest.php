@@ -23,11 +23,11 @@ class MenuTerlarisPageTest extends TestCase
         $this->travelTo(Carbon::create(2026, 12, 13, 10, 0, 0));
     }
 
-    public function test_menu_terlaris_page_is_available_to_kasir_admin_and_pemilik_requires_staff_auth(): void
+    public function test_menu_terlaris_page_is_available_to_kasir_and_admin_and_requires_staff_auth(): void
     {
         $this->get(route('menu-terlaris.index'))->assertRedirect(route('staff.login'));
 
-        foreach (['kasir', 'admin', 'pemilik'] as $role) {
+        foreach (['kasir', 'admin'] as $role) {
             $this->withSession($this->sesi($role))
                 ->get(route('menu-terlaris.index'))
                 ->assertOk()
@@ -164,7 +164,7 @@ class MenuTerlarisPageTest extends TestCase
                 $this->assertSame(5, (int) $props['items'][0]['total']);
             });
 
-        $this->withSession($this->sesi('pemilik'))
+        $this->withSession($this->sesi('admin'))
             ->get(route('menu-terlaris.index', ['periode' => 'bukan-periode']))
             ->assertOk()
             ->assertInertia(function (Assert $page) {
@@ -182,10 +182,10 @@ class MenuTerlarisPageTest extends TestCase
     {
         return [
             'sbl_staf' => [
-                'id' => $role === 'pemilik' ? 1 : 2,
+                'id' => 2,
                 'role' => $role,
                 'nama' => 'Staf '.ucfirst($role),
-                'table' => $role === 'pemilik' ? 'pengguna' : $role,
+                'table' => $role === 'admin' ? 'pengguna' : $role,
             ],
         ];
     }

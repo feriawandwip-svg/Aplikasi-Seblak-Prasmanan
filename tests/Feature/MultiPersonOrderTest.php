@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\LevelPedas;
 use App\Models\MenuItem;
 use App\Models\Pelanggan;
 use App\Models\Pesanan;
@@ -451,5 +452,72 @@ class MultiPersonOrderTest extends TestCase
                 ->where('pesanan.racikan.0.nama_orang', 'Budi')
                 ->where('pesanan.racikan.1.nama_orang', 'Ani')
                 ->where('pesanan.racikan.0.details.0.nama_barang', MenuItem::findOrFail(1)->nama));
+    }
+
+    public function test_order_can_be_placed_without_kuah_and_rasa_and_edited_safely(): void
+    {
+        $this->post(route('customer.start'), [
+            'tipe' => 'dine-in', 'meja' => 4, 'orang' => ['Budi', 'Ani'],
+        ]);
+
+        $kode = $this->postJson(route('customer.order.store'), [
+            'orang' => [
+                ['nama' => 'Budi', 'level' => 0, 'jenis_seblak' => 'nyemek', 'items' => [['id' => 1, 'qty' => 2]]],
+                ['nama' => 'Ani', 'level' => 2, 'jenis_seblak' => 'kuah', 'items' => [['id' => 2, 'qty' => 1]]],
+            ],
+        ])->assertCreated()->assertJson(['ok' => true])->json('kode');
+
+        $pesanan = Pesanan::with(['racikan.details'])->firstOrFail();
+        $this->assertNull($pesanan->id_kuah);
+        $this->assertNull($pesanan->rasa);
+        $this->assertSame(0.0, (float) $pesanan->harga_kuah);
+        $this->assertSame(2, $pesanan->racikan->count());
+        $this->assertTrue($pesanan->racikan->every(fn ($r) => $r->id_kuah === null && $r->rasa === null && (float) $r->harga_kuah === 0.0));
+
+        $budi = $pesanan->racikan->firstWhere('nama_orang', 'Budi');
+        $surchargeBudi = (float) LevelPedas::where('level', 0)->value('surcharge');
+        $this->assertSame(
+            round((float) MenuItem::findOrFail(1)->harga_satuan * 2 + $surchargeBudi, 2),
+            (float) $budi->tot_harga,
+        );
+
+        $this->get(route('customer.menu', ['edit' => $kode]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Customer/Menu')
+                ->where('editData.kode', $kode)
+                ->where('editData.orang.0.kuahId', null)
+                ->where('editData.orang.0.rasa', null));
+
+        $this->postJson(route('customer.order.store'), [
+            'edit_kode' => $kode,
+            'orang' => [
+                ['nama' => 'Budi', 'level' => 1, 'jenis_seblak' => 'kuah', 'items' => [['id' => 1, 'qty' => 1]]],
+            ],
+        ])->assertOk()->assertJson(['ok' => true, 'edit' => true]);
+
+        $this->assertNull($pesanan->fresh()->id_kuah);
+        $this->assertSame(1, $pesanan->fresh()->racikan->count());
+    }
+
+    public function test_kuah_banyak_is_accepted_and_restored_on_edit(): void
+    {
+        $this->post(route('customer.start'), [
+            'tipe' => 'dine-in', 'meja' => 6, 'orang' => ['Budi'],
+        ]);
+
+        $kode = $this->postJson(route('customer.order.store'), [
+            'orang' => [
+                ['nama' => 'Budi', 'level' => 3, 'jenis_seblak' => 'kuah_banyak', 'items' => [['id' => 1, 'qty' => 1]]],
+            ],
+        ])->assertCreated()->assertJson(['ok' => true])->json('kode');
+
+        $this->assertSame('kuah_banyak', Pesanan::firstOrFail()->jenis_seblak);
+
+        $this->get(route('customer.menu', ['edit' => $kode]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('editData.jenisSeblak', 'kuah_banyak')
+                ->where('editData.orang.0.jenisSeblak', 'kuah_banyak'));
     }
 }

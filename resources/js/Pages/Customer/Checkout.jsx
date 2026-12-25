@@ -1,16 +1,11 @@
 import { Head, Link } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import AppLayout from '../../Layouts/AppLayout';
+import { jenisSeblakLabel, levelLabel } from '../../labels';
 
 const CART_KEY = 'seblak_cart';
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 const mejaTeks = (meja) => (meja ? String(meja).padStart(2, '0') : '-');
-const JENIS_LABEL = { nyemek: 'Nyemek', kuah: 'Kuah' };
-const RASA_LABEL = {
-  manis: 'Manis', asin: 'Asin', gurih: 'Gurih',
-  'pedas-manis': 'Pedas Manis', 'gurih-manis': 'Gurih Manis', 'asin-manis': 'Asin Manis',
-};
-const LEVEL_LABEL = ['Adem Ayem', 'Hangat', 'Hangat Manja', 'Pedas Galak', 'Bencana', 'Pedas Kiamat'];
 
 /** Ubah isi keranjang (format baru maupun lama) menjadi daftar orang. */
 function bacaOrang(cart, nama) {
@@ -19,26 +14,22 @@ function bacaOrang(cart, nama) {
     ? cart.orang
     : [{
       nama: nama || 'Pemesan',
-      kuahId: cart.kuahId ?? null,
       level: cart.level ?? 0,
       jenis: cart.jenis || 'kuah',
-      rasa: cart.rasa || 'gurih',
       catatan: '',
       items: cart.items || {},
     }];
 
   return sumber.map((p) => ({
     nama: p.nama || '',
-    kuahId: p.kuahId ?? null,
     level: Number(p.level) || 0,
     jenis: p.jenis || 'kuah',
-    rasa: p.rasa || 'gurih',
     catatan: p.catatan || '',
     items: p.items || {},
   }));
 }
 
-export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, levelMap, kuahList = [] }) {
+export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, levelMap }) {
   const [cart, setCart] = useState(null);
   const [orang, setOrang] = useState([]);
   const [catatan, setCatatan] = useState('');
@@ -61,34 +52,29 @@ export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, leve
     let sub = 0;
     let count = 0;
     Object.values(p.items || {}).forEach((it) => { sub += it.harga * it.qty; count += it.qty; });
-    const kuah = kuahList.find((k) => k.id === p.kuahId);
     const sur = Number((levelMap || {})[p.level] || 0);
-    const kuahHarga = kuah ? +kuah.harga : 0;
     return {
       ...p,
-      kuahNama: kuah?.nama || null,
-      kuahHarga,
       sub,
       count,
       sur,
-      total: sub + kuahHarga + sur,
+      total: sub + sur,
     };
-  }), [orang, kuahList, levelMap]);
+  }), [orang, levelMap]);
 
   const grand = useMemo(() => baris.reduce((acc, b) => ({
     sub: acc.sub + b.sub,
     count: acc.count + b.count,
-    kuahHarga: acc.kuahHarga + b.kuahHarga,
     sur: acc.sur + b.sur,
     total: acc.total + b.total,
-  }), { sub: 0, count: 0, kuahHarga: 0, sur: 0, total: 0 }), [baris]);
+  }), { sub: 0, count: 0, sur: 0, total: 0 }), [baris]);
 
   const submit = async () => {
     if (!cart || !baris.length) { setErr('Keranjang belum lengkap.'); return; }
 
-    const belum = baris.findIndex((p) => p.count === 0 || !p.kuahId || !p.nama.trim());
+    const belum = baris.findIndex((p) => p.count === 0 || !p.nama.trim());
     if (belum !== -1) {
-      setErr(`Racikan ${baris[belum].nama || `Orang ${belum + 1}`} belum lengkap (nama, bahan, dan kuah wajib diisi).`);
+      setErr(`Racikan ${baris[belum].nama || `Orang ${belum + 1}`} belum lengkap (nama dan bahan wajib diisi).`);
       return;
     }
 
@@ -97,10 +83,8 @@ export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, leve
     const payload = {
       orang: baris.map((p) => ({
         nama: p.nama.trim(),
-        kuah_id: p.kuahId,
         level: p.level,
         jenis_seblak: p.jenis || undefined,
-        rasa: p.rasa || undefined,
         catatan: p.catatan || undefined,
         items: Object.values(p.items).map((it) => ({
           id: +it.id,
@@ -167,10 +151,8 @@ export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, leve
                     <span>{rp(p.total)}</span>
                   </div>
                   <div className="checkout-person-recipe">
-                    <span className="badge text-bg-light border">{JENIS_LABEL[p.jenis] || 'Jenis belum dipilih'}</span>
-                    <span className="badge text-bg-light border">Kuah {p.kuahNama || 'belum dipilih'}</span>
-                    <span className="badge text-bg-light border">{RASA_LABEL[p.rasa] || 'Rasa belum dipilih'}</span>
-                    <span className="badge text-bg-light border">L{p.level} · {LEVEL_LABEL[p.level] || `Level ${p.level}`}</span>
+                    <span className="badge text-bg-light border">{jenisSeblakLabel(p.jenis)}</span>
+                    <span className="badge text-bg-light border">Lvl {p.level} - {levelLabel(p.level)}</span>
                   </div>
                   <ul className="list-group list-group-flush mb-2">
                     {Object.values(p.items || {}).map((it) => (
@@ -186,7 +168,6 @@ export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, leve
                   {p.catatan && <div className="small text-secondary mb-1"><i className="bi bi-chat-left-text me-1"></i>Catatan racikan: {p.catatan}</div>}
                   <div className="checkout-person-sum">
                     <span>Subtotal {rp(p.sub)}</span>
-                    <span>Kuah {p.kuahHarga > 0 ? rp(p.kuahHarga) : 'Gratis'}</span>
                     {p.sur > 0 && <span>Level {rp(p.sur)}</span>}
                   </div>
                 </div>
@@ -194,7 +175,6 @@ export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, leve
 
               <hr />
               <div className="d-flex justify-content-between"><span>Subtotal semua item</span><span>{rp(grand.sub)}</span></div>
-              <div className="d-flex justify-content-between"><span>Total kuah</span><span>{grand.kuahHarga > 0 ? rp(grand.kuahHarga) : 'Gratis'}</span></div>
               {grand.sur > 0 && <div className="d-flex justify-content-between"><span>Biaya tambahan level</span><span>{rp(grand.sur)}</span></div>}
               <div className="d-flex justify-content-between fs-5 mt-2"><span>Total keseluruhan</span><strong className="text-brand">{rp(grand.total)}</strong></div>
             </>

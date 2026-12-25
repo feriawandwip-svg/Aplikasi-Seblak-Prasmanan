@@ -60,9 +60,6 @@ class KasirController extends Controller
     public function confirmPaid(Request $request, $id)
     {
         $staf = $request->attributes->get('staf');
-        if ($staf['role'] === 'pemilik') {
-            return back()->with('error', 'Mode baca saja.');
-        }
 
         $approvedAt = now();
         $confirmed = DB::transaction(function () use ($id, $staf, $approvedAt) {
@@ -104,9 +101,6 @@ class KasirController extends Controller
     public function cancel(Request $request, $id)
     {
         $staf = $request->attributes->get('staf');
-        if ($staf['role'] === 'pemilik') {
-            return back()->with('error', 'Mode baca saja.');
-        }
 
         $pesanan = null;
         $cancelled = DB::transaction(function () use ($id, &$pesanan) {
@@ -133,9 +127,6 @@ class KasirController extends Controller
     public function finish(Request $request, $id)
     {
         $staf = $request->attributes->get('staf');
-        if ($staf['role'] === 'pemilik') {
-            return back()->with('error', 'Mode baca saja.');
-        }
 
         $pesanan = null;
         $finished = DB::transaction(function () use ($id, $staf, &$pesanan) {

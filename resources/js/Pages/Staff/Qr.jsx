@@ -6,7 +6,8 @@ const qrSrc = (data) => `https://api.qrserver.com/v1/create-qr-code/?size=280x28
 
 export default function Qr({ meja, mejaList, mejaData = [], url, urlTakeaway }) {
   const { auth } = usePage().props;
-  const readOnly = auth?.staff?.role === 'pemilik';
+  // Peran pemilik sudah disatukan ke admin: seluruh staf memiliki akses penuh.
+  const readOnly = false;
   const [nomorBaru, setNomorBaru] = useState('');
   const [jumlah, setJumlah] = useState(1);
   const [edit, setEdit] = useState(null); // {id, nomor_meja}

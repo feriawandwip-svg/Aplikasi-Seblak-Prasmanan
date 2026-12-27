@@ -1,6 +1,8 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import StaffLayout from '../../Layouts/StaffLayout';
+import ToppingName from '../../Components/ToppingName';
+import { beriTahuKatalogBerubah } from '../../config/katalog';
 
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 
@@ -264,17 +266,104 @@ function MenuEditor({ editMenu, setEditMenu, kategori, saveMenu }) {
   );
 }
 
-export default function Stok({ staf, kategori, kuah, meja }) {
+function ReorderKategoriModal({ list, onClose, onMove, onDragStart, onDragOver, onDrop, onSave, saving }) {
+  return (
+    <div
+      className="stok-modal-backdrop"
+      role="presentation"
+      onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) onClose(); }}
+    >
+      <div className="stok-modal" role="dialog" aria-modal="true" aria-labelledby="stok-reorder-title" style={{ maxWidth: 760 }}>
+        <div className="stok-modal-head">
+          <div>
+            <span className="stok-modal-eyebrow">
+              <i className="bi bi-arrow-down-up" aria-hidden="true"></i> Urutan Kategori
+            </span>
+            <h3 id="stok-reorder-title" className="mb-0">Atur Urutan Kategori</h3>
+            <div className="small text-secondary mt-1">Geser dengan handle, atau gunakan tombol naik/turun. Urutan ini dipakai di /stok dan halaman menu pelanggan.</div>
+          </div>
+          <button type="button" className="stok-modal-close" aria-label="Tutup" onClick={onClose} disabled={saving}>
+            <i className="bi bi-x-lg" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <div className="stok-modal-body">
+          {list.length === 0 ? (
+            <div className="stok-empty">Belum ada kategori.</div>
+          ) : (
+            <div className="list-group">
+              {list.map((k, index) => (
+                <div
+                  key={k.id}
+                  className="list-group-item d-flex align-items-center gap-2 gap-md-3 py-2"
+                  draggable={!saving}
+                  onDragStart={(e) => onDragStart(e, index)}
+                  onDragOver={(e) => onDragOver(e, index)}
+                  onDrop={(e) => onDrop(e, index)}
+                  onDragEnd={() => { dragIndexRef.current = null; }}
+                  style={{ cursor: saving ? 'default' : 'grab' }}
+                >
+                  <span className="text-secondary" title="Geser untuk mengubah urutan" style={{ width: 20, textAlign: 'center' }}>
+                    <i className="bi bi-grip-vertical" aria-hidden="true"></i>
+                  </span>
+                  <span className="badge text-bg-light border" style={{ minWidth: 34 }}>{index + 1}</span>
+                  <div className="flex-grow-1 min-w-0">
+                    <div className="fw-semibold text-truncate">{k.nama}</div>
+                    <div className="small text-secondary">{k.items.length} menu</div>
+                  </div>
+                  <div className="d-inline-flex gap-1">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-secondary"
+                      onClick={() => onMove(index, -1)}
+                      disabled={saving || index === 0}
+                      aria-label={`Naikkan ${k.nama}`}
+                      title="Naik"
+                    >
+                      <i className="bi bi-arrow-up" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-secondary"
+                      onClick={() => onMove(index, 1)}
+                      disabled={saving || index === list.length - 1}
+                      aria-label={`Turunkan ${k.nama}`}
+                      title="Turun"
+                    >
+                      <i className="bi bi-arrow-down" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="stok-modal-foot">
+          <button type="button" className="btn btn-outline-secondary" onClick={onClose} disabled={saving}>Batal</button>
+          <button type="button" className="btn btn-brand" onClick={onSave} disabled={saving || list.length === 0}>
+            {saving ? 'Menyimpan...' : 'Simpan Urutan'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function Stok({ staf, kategori, meja }) {
   // Peran pemilik sudah disatukan ke admin: seluruh staf memiliki akses penuh.
   const readOnly = false;
   const [showManage, setShowManage] = useState(false);
   const [editKat, setEditKat] = useState(null);
   const [editMenu, setEditMenu] = useState(null);
-  const [editKuah, setEditKuah] = useState(null);
   const [editMeja, setEditMeja] = useState(null);
   const [activeKat, setActiveKat] = useState('semua');
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPreview, setMenuPreview] = useState(null);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [reorderList, setReorderList] = useState([]);
+  const [savingReorder, setSavingReorder] = useState(false);
+  const dragIndexRef = useRef(null);
   const navRef = useRef(null);
 
   const totalMenu = useMemo(
@@ -334,14 +423,26 @@ export default function Stok({ staf, kategori, kuah, meja }) {
     };
   }, [menuOpen]);
 
+  // Modal atur urutan: kunci gulir & Escape (kecuali saat menyimpan).
+  useEffect(() => {
+    if (!reorderOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape' && !savingReorder) setReorderOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [reorderOpen, savingReorder]);
+
   // Pratinjau foto memakai object URL; bersihkan saat diganti atau modal ditutup.
   useEffect(() => () => {
     if (menuPreview?.startsWith('blob:')) URL.revokeObjectURL(menuPreview);
   }, [menuPreview]);
 
-  const katForm = useForm({ nama: '', urutan: 0 });
+  const katForm = useForm({ nama: '', urutan: '' });
   const menuForm = useForm({ id_kategori: kategori[0]?.id || '', nama: '', harga_satuan: '', satuan: 'porsi', stok: '', foto: null });
-  const kuahForm = useForm({ nama: '', harga: 0, foto: null });
   const mejaForm = useForm({ nomor_meja: '', aktif: true });
 
   const bukaTambahMenu = (idKategori) => {
@@ -372,7 +473,13 @@ export default function Stok({ staf, kategori, kuah, meja }) {
 
   const submitKat = (e) => {
     e.preventDefault();
-    katForm.post('/stok/kategori', { preserveScroll: true, onSuccess: () => katForm.reset('nama', 'urutan') });
+    katForm.post('/stok/kategori', {
+      preserveScroll: true,
+      onSuccess: () => {
+        katForm.reset('nama', 'urutan');
+        beriTahuKatalogBerubah();
+      },
+    });
   };
   const submitMenu = (e) => {
     e.preventDefault();
@@ -384,6 +491,7 @@ export default function Stok({ staf, kategori, kuah, meja }) {
         setMenuOpen(false);
         setMenuPreview(null);
         menuForm.reset();
+        beriTahuKatalogBerubah();
         // Fokuskan kategori tujuan agar menu baru langsung terlihat.
         if (kategori.some((k) => k.id === targetKat)) {
           setActiveKat(targetKat);
@@ -391,20 +499,16 @@ export default function Stok({ staf, kategori, kuah, meja }) {
       },
     });
   };
-  const submitKuah = (e) => {
-    e.preventDefault();
-    kuahForm.post('/stok/kuah', {
-      forceFormData: true,
-      preserveScroll: true,
-      onSuccess: () => kuahForm.reset('nama', 'harga', 'foto'),
-    });
-  };
   const submitMeja = (e) => {
     e.preventDefault();
     mejaForm.post('/stok/meja', { preserveScroll: true, onSuccess: () => mejaForm.reset('nomor_meja') });
   };
 
-  const saveKat = () => router.put(`/stok/kategori/${editKat.id}`, { nama: editKat.nama, urutan: editKat.urutan }, { preserveScroll: true, onSuccess: () => setEditKat(null) });
+  const saveKat = () => router.put(
+    `/stok/kategori/${editKat.id}`,
+    { nama: editKat.nama, urutan: editKat.urutan },
+    { preserveScroll: true, onSuccess: () => { setEditKat(null); beriTahuKatalogBerubah(); } },
+  );
 
   const saveMenu = () => {
     const payload = {
@@ -419,29 +523,64 @@ export default function Stok({ staf, kategori, kuah, meja }) {
     router.post(`/stok/menu/${editMenu.id}`, payload, {
       forceFormData: true,
       preserveScroll: true,
-      onSuccess: () => setEditMenu(null),
-    });
-  };
-
-  const saveKuah = () => {
-    const payload = { _method: 'put', nama: editKuah.nama, harga: editKuah.harga };
-    if (editKuah.fotoFile) payload.foto = editKuah.fotoFile;
-    router.post(`/stok/kuah/${editKuah.id}`, payload, {
-      forceFormData: true,
-      preserveScroll: true,
-      onSuccess: () => setEditKuah(null),
+      onSuccess: () => { setEditMenu(null); beriTahuKatalogBerubah(); },
     });
   };
 
   const saveMeja = () => router.put(`/stok/meja/${editMeja.id}`, { nomor_meja: editMeja.nomor_meja, aktif: editMeja.aktif ? 1 : 0 }, { preserveScroll: true, onSuccess: () => setEditMeja(null) });
 
   const del = (url, msg) => {
-    if (confirm(msg)) router.delete(url, { preserveScroll: true });
+    if (confirm(msg)) router.delete(url, {
+      preserveScroll: true,
+      onSuccess: () => {
+        if (url.startsWith('/stok/kategori/') || url.startsWith('/stok/menu/')) {
+          beriTahuKatalogBerubah();
+        }
+      },
+    });
   };
 
   const bukaTambahKategori = () => {
     setShowManage(true);
     window.setTimeout(() => document.getElementById('form-kategori')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+  };
+
+  const bukaAturUrutan = () => {
+    setReorderList(kategori.map((k) => ({ id: k.id, nama: k.nama, items: k.items || [] })));
+    setReorderOpen(true);
+  };
+  const tutupAturUrutan = () => { if (!savingReorder) setReorderOpen(false); };
+  const pindahUrutan = (index, arah) => {
+    setReorderList((list) => {
+      const target = index + arah;
+      if (target < 0 || target >= list.length) return list;
+      const next = list.slice();
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+  const dragStart = (e, index) => { dragIndexRef.current = index; e.dataTransfer.effectAllowed = 'move'; };
+  const dragOver = (e, index) => {
+    e.preventDefault();
+    const from = dragIndexRef.current;
+    if (from === null || from === index) return;
+    setReorderList((list) => {
+      const next = list.slice();
+      const [item] = next.splice(from, 1);
+      next.splice(index, 0, item);
+      return next;
+    });
+    dragIndexRef.current = index;
+  };
+  const dragDrop = (e) => { e.preventDefault(); dragIndexRef.current = null; };
+  const simpanUrutan = () => {
+    setSavingReorder(true);
+    router.post('/stok/kategori/reorder', { ids: reorderList.map((k) => k.id) }, {
+      preserveScroll: true,
+      onSuccess: () => { setReorderOpen(false); beriTahuKatalogBerubah(); },
+      onFinish: () => setSavingReorder(false),
+    });
   };
 
   return (
@@ -464,6 +603,9 @@ export default function Stok({ staf, kategori, kuah, meja }) {
             <button type="button" className="btn btn-outline-brand" onClick={bukaTambahKategori}>
               <i className="bi bi-folder-plus" aria-hidden="true"></i> Tambah Kategori
             </button>
+            <button type="button" className="btn btn-outline-brand" onClick={bukaAturUrutan} disabled={kategori.length < 2}>
+              <i className="bi bi-arrow-down-up" aria-hidden="true"></i> Atur Urutan
+            </button>
             <button type="button" className="btn btn-outline-brand" onClick={() => setShowManage((v) => !v)}>
               <i className="bi bi-sliders" aria-hidden="true"></i> {showManage ? 'Tutup Edit Stok' : 'Edit Stok'}
             </button>
@@ -476,11 +618,18 @@ export default function Stok({ staf, kategori, kuah, meja }) {
           <span className="stok-cat-title">
             <i className="bi bi-tags" aria-hidden="true"></i>Kategori Menu
           </span>
-          <span className="stok-cat-note">
-            {kategoriAktif
-              ? `${kategoriAktif.items.length} menu`
-              : `${kategori.length} kategori · ${totalMenu} menu`}
-          </span>
+          <div className="d-flex align-items-center gap-2 flex-wrap">
+            <span className="stok-cat-note">
+              {kategoriAktif
+                ? `${kategoriAktif.items.length} menu`
+                : `${kategori.length} kategori ? ${totalMenu} menu`}
+            </span>
+            {!readOnly && kategori.length > 1 && (
+              <button type="button" className="btn btn-sm btn-outline-brand" onClick={bukaAturUrutan}>
+                <i className="bi bi-arrow-down-up" aria-hidden="true"></i> Atur Urutan
+              </button>
+            )}
+          </div>
         </div>
         <div className="stok-cat-scroll" role="group" aria-label="Pilih kategori menu">
           <button
@@ -569,7 +718,7 @@ export default function Stok({ staf, kategori, kuah, meja }) {
                       <div className="card-body">
                         <div className="d-flex justify-content-between align-items-start gap-2">
                           <div>
-                            <div className="stok-card-name">{m.nama}</div>
+                            <div className="stok-card-name"><ToppingName nama={m.nama} /></div>
                             <div className="stok-card-price">
                               {rp(m.harga)} <span className="stok-card-unit">/ {m.satuan || 'porsi'}</span>
                             </div>
@@ -606,97 +755,9 @@ export default function Stok({ staf, kategori, kuah, meja }) {
         </section>
       ))}
 
-      <section className="stok-section stok-section--kuah">
-        <div className="stok-section-head">
-          <h2 className="stok-section-title">Manajemen Kuah</h2>
-          <span className="stok-section-note">{kuah.length} pilihan kuah</span>
-        </div>
-
-        <div className="row g-3">
-          {kuah.map((k) => {
-            const src = editKuah?.id === k.id && editKuah.preview ? editKuah.preview : k.foto;
-            return (
-              <div className="col-12 col-sm-6 col-xl-3" key={k.id}>
-                <div className="card stok-card h-100">
-                  <FotoKartu src={src} nama={k.nama} />
-                  <div className="card-body">
-                    <div className="d-flex justify-content-between align-items-start gap-2">
-                      <div>
-                        <div className="stok-card-name">{k.nama}</div>
-                        <div className="stok-card-price">{k.harga > 0 ? rp(k.harga) : 'Gratis'}</div>
-                      </div>
-                      <StatusBadge aktif={k.aktif} />
-                    </div>
-
-                    {!readOnly && (
-                      <div className="d-flex gap-2 mt-3">
-                        <button type="button" className="btn btn-sm stok-btn-edit" onClick={() => setEditKuah({ ...k, fotoFile: null, preview: null })}>
-                          <i className="bi bi-pencil" aria-hidden="true"></i> Edit
-                        </button>
-                        <button type="button" className="btn btn-sm stok-btn-hapus" onClick={() => del(`/stok/kuah/${k.id}`, 'Hapus kuah ini?')}>
-                          <i className="bi bi-trash" aria-hidden="true"></i> Hapus
-                        </button>
-                      </div>
-                    )}
-
-                    {editKuah?.id === k.id && (
-                      <div className="stok-editor">
-                        <label className="form-label small fw-semibold">Nama kuah</label>
-                        <input
-                          className="form-control form-control-sm mb-2"
-                          value={editKuah.nama}
-                          onChange={(e) => setEditKuah({ ...editKuah, nama: e.target.value })}
-                        />
-                        <label className="form-label small fw-semibold">Harga</label>
-                        <input
-                          type="number"
-                          className="form-control form-control-sm mb-2"
-                          value={editKuah.harga}
-                          onChange={(e) => setEditKuah({ ...editKuah, harga: e.target.value })}
-                        />
-                        <label className="form-label small fw-semibold">Ganti foto (jpg, png, webp · maks 2 MB)</label>
-                        <input
-                          type="file"
-                          className="form-control form-control-sm mb-2"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0] || null;
-                            setEditKuah({ ...editKuah, fotoFile: file, preview: file ? URL.createObjectURL(file) : null });
-                          }}
-                        />
-                        <div className="d-flex gap-2">
-                          <button type="button" className="btn btn-sm btn-brand" onClick={saveKuah}>Simpan</button>
-                          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setEditKuah(null)}>Batal</button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {showManage && !readOnly && (
-          <div className="stok-form-panel mt-3">
-            <h2 className="stok-form-title">Tambah Kuah</h2>
-            <form className="row g-2" onSubmit={submitKuah}>
-              <div className="col-12 col-md-4">
-                <input className="form-control" placeholder="Nama kuah" value={kuahForm.data.nama} onChange={(e) => kuahForm.setData('nama', e.target.value)} required />
-              </div>
-              <div className="col-6 col-md-2">
-                <input type="number" className="form-control" placeholder="Harga" value={kuahForm.data.harga} onChange={(e) => kuahForm.setData('harga', e.target.value)} required />
-              </div>
-              <div className="col-6 col-md-3">
-                <input type="file" className="form-control" accept="image/jpeg,image/png,image/webp" onChange={(e) => kuahForm.setData('foto', e.target.files?.[0] || null)} />
-              </div>
-              <div className="col-12 col-md-2">
-                <button className="btn btn-brand w-100" disabled={kuahForm.processing}>Tambah</button>
-              </div>
-            </form>
-          </div>
-        )}
-      </section>
+      {/* Blok lama "Manajemen Kuah" diarsipkan: /menu kini memakai 3 tekstur
+          kuah (Nyemek, Kuah Biasa, Kuah Banyak). Route & tabel kuah lama
+          tetap dipertahankan untuk kompatibilitas riwayat pesanan. */}
 
       <section className="stok-section stok-section--meja">
         <div className="stok-section-head">
@@ -769,6 +830,19 @@ export default function Stok({ staf, kategori, kuah, meja }) {
           onSubmit={submitMenu}
           fotoPreview={menuPreview}
           onPilihFoto={pilihFotoMenu}
+        />
+      )}
+
+      {reorderOpen && !readOnly && (
+        <ReorderKategoriModal
+          list={reorderList}
+          onClose={tutupAturUrutan}
+          onMove={pindahUrutan}
+          onDragStart={dragStart}
+          onDragOver={dragOver}
+          onDrop={dragDrop}
+          onSave={simpanUrutan}
+          saving={savingReorder}
         />
       )}
     </StaffLayout>

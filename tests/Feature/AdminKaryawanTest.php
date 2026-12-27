@@ -109,12 +109,14 @@ class AdminKaryawanTest extends TestCase
 
     public function test_username_karyawan_wajib_unik_di_semua_akun(): void
     {
+        $bagianKasir = Bagian::whereRaw('LOWER(nama) = ?', ['kasir'])->value('id');
+
         $this->admin()->post(route('owner.karyawan.store'), [
-            'nama' => 'Admin Kembar', 'username' => 'admin',
+            'nama' => 'Admin Kembar', 'username' => 'admin', 'bagian_id' => $bagianKasir,
         ])->assertSessionHasErrors('username');
 
         $this->admin()->post(route('owner.karyawan.store'), [
-            'nama' => 'Kasir Kembar', 'username' => 'kasir',
+            'nama' => 'Kasir Kembar', 'username' => 'kasir', 'bagian_id' => $bagianKasir,
         ])->assertSessionHasErrors('username');
 
         $this->assertDatabaseMissing('kasir', ['username' => 'admin']);
@@ -122,10 +124,141 @@ class AdminKaryawanTest extends TestCase
         $this->assertSame('Kasir Utama', DB::table('kasir')->where('username', 'kasir')->value('nama_kasir'));
     }
 
+    public function test_non_kasir_karyawan_tidak_memerlukan_username_dan_tidak_dibuatkan_akun_login(): void
+    {
+        $bagianDapur = Bagian::whereRaw('LOWER(nama) = ?', ['dapur'])->value('id');
+
+        $this->admin()->post(route('owner.karyawan.store'), [
+            'nama' => 'Dewi Dapur',
+            'bagian_id' => $bagianDapur,
+            'username' => 'harus_diabaikan',
+            'kontak' => '08001',
+        ])->assertSessionHas('ok');
+
+        $karyawan = DB::table('kasir')->where('nama_kasir', 'Dewi Dapur')->firstOrFail();
+        $this->assertNull($karyawan->username);
+        $this->assertNull($karyawan->password);
+        $this->assertSame((int) $bagianDapur, (int) $karyawan->bagian_id);
+
+        // Tidak bisa login karena memang tidak punya akun.
+        $this->from(route('staff.login'))
+            ->post(route('staff.login.post'), ['username' => 'harus_diabaikan', 'password' => '12345678'])
+            ->assertSessionHasErrors('username');
+    }
+
+    public function test_memindahkan_karyawan_kasir_ke_non_kasir_mencabut_akun_login_dengan_aman(): void
+    {
+        $bagianKasir = Bagian::whereRaw('LOWER(nama) = ?', ['kasir'])->value('id');
+        $bagianDapur = Bagian::whereRaw('LOWER(nama) = ?', ['dapur'])->value('id');
+
+        $this->admin()->post(route('owner.karyawan.store'), [
+            'nama' => 'Rina Pindah',
+            'username' => 'rina',
+            'bagian_id' => $bagianKasir,
+        ])->assertSessionHas('ok');
+
+        $karyawan = DB::table('kasir')->where('username', 'rina')->firstOrFail();
+        $pelanggan = Pelanggan::create(['nama_pelanggan' => 'Pelanggan Rina', 'id_meja' => null]);
+        $pesanan = Pesanan::create([
+            'kode' => 'SBL-RINA-1',
+            'id_pelanggan' => $pelanggan->id,
+            'nama_pelanggan' => $pelanggan->nama_pelanggan,
+            'tipe' => 'dine-in',
+            'no_meja' => 1,
+            'metode_bayar' => 'tunai',
+            'id_kasir' => $karyawan->id,
+            'level' => 0,
+            'tot_harga' => 15000,
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disetujui_kasir',
+            'approved_by_type' => 'kasir',
+            'approved_by_id' => $karyawan->id,
+            'approved_by_name' => 'Rina Pindah',
+            'approved_at' => now(),
+            'dibuat_pada' => now(),
+            'diperbarui_pada' => now(),
+        ]);
+
+        $this->admin()->post(route('owner.karyawan.update', ['table' => 'kasir', 'id' => $karyawan->id]), [
+            'nama' => 'Rina Pindah',
+            'bagian_id' => $bagianDapur,
+            'username' => 'rina_harus_kosong',
+            'aktif' => true,
+        ])->assertSessionHas('ok');
+
+        $setelah = DB::table('kasir')->where('id', $karyawan->id)->firstOrFail();
+        $this->assertNull($setelah->username);
+        $this->assertNull($setelah->password);
+        $this->assertSame((int) $bagianDapur, (int) $setelah->bagian_id);
+
+        // Snapshot riwayat persetujuan tetap aman.
+        $this->assertSame('Rina Pindah', $pesanan->fresh()->approved_by_name);
+        $this->assertSame($karyawan->id, $pesanan->fresh()->approved_by_id);
+
+        $this->from(route('staff.login'))
+            ->post(route('staff.login.post'), ['username' => 'rina', 'password' => '12345678'])
+            ->assertSessionHasErrors('username');
+    }
+
+    public function test_memindahkan_non_kasir_ke_kasir_mewajibkan_username_dan_membuat_akun_default(): void
+    {
+        $bagianKasir = Bagian::whereRaw('LOWER(nama) = ?', ['kasir'])->value('id');
+        $bagianPelayan = Bagian::whereRaw('LOWER(nama) = ?', ['pelayanan'])->value('id');
+
+        $this->admin()->post(route('owner.karyawan.store'), [
+            'nama' => 'Tono Pelayan',
+            'bagian_id' => $bagianPelayan,
+        ])->assertSessionHas('ok');
+
+        $karyawan = DB::table('kasir')->where('nama_kasir', 'Tono Pelayan')->firstOrFail();
+        $this->assertNull($karyawan->username);
+
+        // Pindah ke Kasir tanpa username harus gagal.
+        $this->admin()->from(route('owner.karyawan'))->post(route('owner.karyawan.update', ['table' => 'kasir', 'id' => $karyawan->id]), [
+            'nama' => 'Tono Pelayan',
+            'bagian_id' => $bagianKasir,
+            'username' => '',
+        ])->assertSessionHasErrors('username');
+
+        $this->admin()->post(route('owner.karyawan.update', ['table' => 'kasir', 'id' => $karyawan->id]), [
+            'nama' => 'Tono Pelayan',
+            'bagian_id' => $bagianKasir,
+            'username' => 'tono',
+            'aktif' => true,
+        ])->assertSessionHas('ok');
+
+        $setelah = DB::table('kasir')->where('id', $karyawan->id)->firstOrFail();
+        $this->assertSame('tono', $setelah->username);
+        $this->assertNotNull($setelah->password);
+        $this->assertTrue(Hash::check('12345678', $setelah->password));
+
+        $this->post(route('staff.logout'));
+        $this->post(route('staff.login.post'), ['username' => 'tono', 'password' => '12345678'])
+            ->assertRedirect(route('kasir.index'));
+
+        // Toggle tetap bekerja untuk akun kasir.
+        $this->admin()->post(route('owner.karyawan.toggle', ['table' => 'kasir', 'id' => $karyawan->id]))
+            ->assertSessionHas('ok');
+        $this->assertFalse((bool) DB::table('kasir')->where('id', $karyawan->id)->value('aktif'));
+    }
+
+    public function test_toggle_karyawan_non_login_ditolak(): void
+    {
+        $bagianDapur = Bagian::whereRaw('LOWER(nama) = ?', ['dapur'])->value('id');
+        $this->admin()->post(route('owner.karyawan.store'), [
+            'nama' => 'Non Login', 'bagian_id' => $bagianDapur,
+        ])->assertSessionHas('ok');
+        $karyawan = DB::table('kasir')->where('nama_kasir', 'Non Login')->firstOrFail();
+
+        $this->admin()->post(route('owner.karyawan.toggle', ['table' => 'kasir', 'id' => $karyawan->id]))
+            ->assertSessionHas('error');
+    }
+
     public function test_admin_cannot_set_edit_or_reset_karyawan_password(): void
     {
+        $bagianKasir = Bagian::whereRaw('LOWER(nama) = ?', ['kasir'])->value('id');
         $this->admin()->post(route('owner.karyawan.store'), [
-            'nama' => 'Budi Sah', 'username' => 'budi',
+            'nama' => 'Budi Sah', 'username' => 'budi', 'bagian_id' => $bagianKasir,
         ])->assertSessionHas('ok');
 
         $karyawan = DB::table('kasir')->where('username', 'budi')->firstOrFail();
@@ -145,7 +278,7 @@ class AdminKaryawanTest extends TestCase
         ])->assertNotFound();
 
         $this->admin()->post(route('owner.karyawan.update', ['table' => 'kasir', 'id' => $karyawan->id]), [
-            'nama' => 'Budi Santoso', 'username' => 'budi_santoso', 'kontak' => '081999',
+            'nama' => 'Budi Santoso', 'username' => 'budi_santoso', 'kontak' => '081999', 'bagian_id' => $bagianKasir,
         ])->assertSessionHas('ok');
 
         $setelah = DB::table('kasir')->where('id', $karyawan->id)->firstOrFail();
@@ -163,8 +296,9 @@ class AdminKaryawanTest extends TestCase
 
     public function test_deleting_karyawan_deletes_login_account_and_keeps_approval_snapshot(): void
     {
+        $bagianKasir = Bagian::whereRaw('LOWER(nama) = ?', ['kasir'])->value('id');
         $this->admin()->post(route('owner.karyawan.store'), [
-            'nama' => 'Sari Kasir', 'username' => 'sari',
+            'nama' => 'Sari Kasir', 'username' => 'sari', 'bagian_id' => $bagianKasir,
         ])->assertSessionHas('ok');
 
         $karyawan = DB::table('kasir')->where('username', 'sari')->firstOrFail();

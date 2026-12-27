@@ -1,5 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
+import ToppingName from '../../Components/ToppingName';
 import {
   jenisSeblakLabel,
   labelStatusPembayaran,
@@ -75,7 +76,7 @@ export default function Success({ pesanan }) {
                 {(r.details || []).map((d) => (
                   <li key={d.id} className="list-group-item d-flex justify-content-between px-0">
                     <span>
-                      {d.nama_barang} <small className="text-secondary">× {d.qty}</small>
+                      <ToppingName nama={d.nama_barang} /> <small className="text-secondary">× {d.qty}</small>
                       {d.catatan && <div className="small text-brand"><i className="bi bi-chat-left-text me-1"></i>{d.catatan}</div>}
                     </span>
                     <strong>{rp(d.subtotal)}</strong>

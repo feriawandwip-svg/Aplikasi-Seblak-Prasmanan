@@ -1,24 +1,34 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AppLayout from '../../Layouts/AppLayout';
 import CustomerProfileForm from '../../Components/CustomerProfileForm';
+import ToppingName from '../../Components/ToppingName';
 import { fotoMenuSrc } from '../../config/fotoMenu';
-import { LEVEL_LABELS, levelLabel } from '../../labels';
+import { KATALOG_KEY } from '../../config/katalog';
+import { LEVEL_LABELS, levelLabel, modeLabel } from '../../labels';
 
 const CART_KEY = 'seblak_cart';
+const KATALOG_REFRESH_MS = 8000;
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 const clampQty = (value) => Math.min(99, Math.max(1, parseInt(value, 10) || 1));
 
-// Label tab yang lebih ringkas dari nama kategori master.
-const TAB_LABEL = { FRZ: 'Frozen Food & Olahan Daging' };
-const tabLabel = (kategori) => TAB_LABEL[kategori.kode] || kategori.nama;
+// Label tab mengikuti nama kategori master agar 6 kategori tampil konsisten.
+const tabLabel = (kategori) => kategori.nama;
 
-const SPICE_COLORS = ['#f9a8d4', '#fca5a5', '#fb923c', '#f97316', '#dc2626', '#450a0a', '#7f1d1d'];
+const SPICE_COLORS = [
+  'var(--sp-level-0)',
+  'var(--sp-level-1)',
+  'var(--sp-level-2)',
+  'var(--sp-level-3)',
+  'var(--sp-level-4)',
+  'var(--sp-level-5)',
+  'var(--sp-level-5)',
+];
 const SPICE_SHORTS = ['Adem', 'Hangat', 'Manja', 'Galak', 'Bencana', 'Kiamat', 'Anomali'];
 const SPICE_LEVELS = LEVEL_LABELS.map((label, i) => ({
   label,
   short: SPICE_SHORTS[i] || `L${i}`,
-  color: SPICE_COLORS[i] || '#450a0a',
+  color: SPICE_COLORS[i] || 'var(--sp-level-5)',
 }));
 
 // Nilai `id` dikirim langsung sebagai `jenis_seblak` ke backend; `kuah`
@@ -30,7 +40,7 @@ const JENIS_SEBLAK = [
 ];
 
 const jenisInfo = (id) => JENIS_SEBLAK.find((j) => j.id === id) || JENIS_SEBLAK[0];
-const levelInfo = (level) => SPICE_LEVELS[level] || { label: levelLabel(level), short: `L${level}`, color: '#450a0a' };
+const levelInfo = (level) => SPICE_LEVELS[level] || { label: levelLabel(level), short: `L${level}`, color: 'var(--sp-level-5)' };
 
 /** Satu orang dengan racikan dan keranjangnya sendiri. */
 const orangBaru = (nama = '') => ({
@@ -99,68 +109,223 @@ function LevelGrid({ levels, value, onChange }) {
 
 function CategoryNav({ kategori }) {
   const [active, setActive] = useState('all');
-  const [navHeight, setNavHeight] = useState(56);
+  const [offset, setOffset] = useState(160);
   const scrollRef = useRef(null);
+  const navRef = useRef(null);
+  const autoScrollMutedRef = useRef(false);
 
-  useEffect(() => {
-    const navbar = document.querySelector('.navbar-app');
+  // Pusatkan tab aktif; dipakai saat klik maupun saat scroll-spy mengubah tab.
+  const centerPill = useCallback((id) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const pill = Array.from(el.querySelectorAll('.menu-cat-pill'))
+      .find((node) => node.dataset.kategoriTab === String(id));
+    pill?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }, []);
 
-    if (!navbar) return undefined;
-
-    const update = () => {
-      const height = Math.round(navbar.getBoundingClientRect().height) || 56;
-      setNavHeight(height);
-      document.documentElement.style.setProperty('--menu-cat-top', `${height}px`);
-    };
-
-    update();
-    window.addEventListener('resize', update);
-
-    return () => window.removeEventListener('resize', update);
+  // Indikator tepi halus: tampil hanya bila masih ada tab di kiri/kanan.
+  const updateFades = useCallback(() => {
+    const el = scrollRef.current;
+    const nav = navRef.current;
+    if (!el || !nav) return;
+    const sisa = el.scrollWidth - el.clientWidth;
+    nav.classList.toggle('has-fade-left', el.scrollLeft > 4);
+    nav.classList.toggle('has-fade-right', sisa > 4 && el.scrollLeft < sisa - 4);
   }, []);
 
   useEffect(() => {
-    const sections = kategori
-      .map((k) => document.getElementById(`kategori-${k.id}`))
-      .filter(Boolean);
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const onScroll = () => updateFades();
+    el.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    updateFades();
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [kategori, updateFades]);
 
-    if (!sections.length || typeof IntersectionObserver === 'undefined') return undefined;
+  // Ukur tinggi navbar + compact bar + bar kategori secara langsung agar posisi
+  // scroll dan scroll-margin-top selalu cocok pada HP maupun desktop.
+  useEffect(() => {
+    const navbar = document.querySelector('.navbar-app');
+    const compact = document.getElementById('menu-sticky-bar');
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const top = Math.round(navbar?.getBoundingClientRect().height) || 56;
+      const sticky = Math.round(compact?.getBoundingClientRect().height) || 0;
+      const nav = Math.round(navRef.current?.getBoundingClientRect().height) || 48;
+      document.documentElement.style.setProperty('--menu-cat-top', `${top}px`);
+      document.documentElement.style.setProperty('--menu-cat-nav-height', `${nav}px`);
+      setOffset(top + sticky + nav);
+    };
+    const schedule = () => {
+      if (!raf) raf = window.requestAnimationFrame(update);
+    };
 
-    const observer = new IntersectionObserver((entries) => {
-      const visible = entries
-        .filter((entry) => entry.isIntersecting)
-        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+    update();
+    window.addEventListener('resize', schedule);
+    window.addEventListener('seblak:sticky-ukur', schedule);
 
-      if (visible) setActive(visible.target.dataset.kategoriId);
-    }, {
-      rootMargin: `-${navHeight + 80}px 0px -55% 0px`,
-      threshold: 0,
-    });
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('seblak:sticky-ukur', schedule);
+    };
+  }, []);
 
-    sections.forEach((section) => observer.observe(section));
+  // Tentukan tab aktif dari posisi tiap seksi terhadap garis di bawah bar sticky.
+  // Lebih stabil daripada IntersectionObserver untuk seksi pendek seperti Sayuran.
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const garis = offset + 24;
+      const sections = kategori.map((k) => [
+        String(k.id),
+        document.getElementById(`kategori-${k.id}`),
+      ]);
+      const diAtas = sections.filter(([, el]) => el && el.getBoundingClientRect().top <= garis);
+      const berikut = diAtas.length ? diAtas[diAtas.length - 1][0] : 'all';
+      setActive((prev) => (prev === berikut ? prev : berikut));
+    };
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(update);
+    };
 
-    return () => observer.disconnect();
-  }, [kategori, navHeight]);
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [kategori, offset]);
 
   useEffect(() => {
-    const pill = scrollRef.current?.querySelector('.menu-cat-pill.active');
-    pill?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-  }, [active]);
+    // Jangan tarik posisi bar kembali saat pengguna baru saja selesai menggeser.
+    if (autoScrollMutedRef.current) return;
+    centerPill(active);
+  }, [active, centerPill]);
+
+  // Drag-to-scroll dengan kursor mouse/pen. Geser jari tetap memakai scroll
+  // native (touch-action: pan-x) agar mulus di HP. Selisih > 6px menandai drag
+  // sehingga click tombol kategori ditekan saat mouse dilepas.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return undefined;
+
+    const THRESHOLD = 6;
+    let pointerId = null;
+    let startX = 0;
+    let startScroll = 0;
+    let dragging = false;
+    let suppressClick = false;
+    let suppressTimer = 0;
+    let muteTimer = 0;
+
+    const stopTracking = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+
+    const onPointerMove = (e) => {
+      if (pointerId === null || e.pointerId !== pointerId) return;
+      const dx = e.clientX - startX;
+      if (!dragging) {
+        if (Math.abs(dx) <= THRESHOLD) return;
+        dragging = true;
+        suppressClick = true;
+        el.classList.add('is-dragging');
+        // scroll-behavior: smooth membuat perubahan scrollLeft per frame jadi lambat.
+        el.style.scrollBehavior = 'auto';
+      }
+      el.scrollLeft = startScroll - dx;
+    };
+
+    const onPointerUp = (e) => {
+      if (pointerId === null || e.pointerId !== pointerId) return;
+      stopTracking();
+      pointerId = null;
+      if (dragging) {
+        el.classList.remove('is-dragging');
+        el.style.removeProperty('scroll-behavior');
+        autoScrollMutedRef.current = true;
+        window.clearTimeout(muteTimer);
+        muteTimer = window.setTimeout(() => { autoScrollMutedRef.current = false; }, 600);
+        window.clearTimeout(suppressTimer);
+        suppressTimer = window.setTimeout(() => { suppressClick = false; }, 120);
+      }
+      dragging = false;
+    };
+
+    const onPointerDown = (e) => {
+      if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+      if (e.button !== 0) return;
+      window.clearTimeout(suppressTimer);
+      window.clearTimeout(muteTimer);
+      autoScrollMutedRef.current = false;
+      suppressClick = false;
+      dragging = false;
+      pointerId = e.pointerId;
+      startX = e.clientX;
+      startScroll = el.scrollLeft;
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+    };
+
+    const onMouseLeave = () => {
+      if (pointerId !== null) onPointerUp({ pointerId });
+    };
+
+    const onClickCapture = (e) => {
+      if (!suppressClick) return;
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClick = false;
+      window.clearTimeout(suppressTimer);
+    };
+
+    el.addEventListener('pointerdown', onPointerDown);
+    el.addEventListener('mouseleave', onMouseLeave);
+    el.addEventListener('click', onClickCapture, true);
+
+    return () => {
+      stopTracking();
+      el.removeEventListener('pointerdown', onPointerDown);
+      el.removeEventListener('mouseleave', onMouseLeave);
+      el.removeEventListener('click', onClickCapture, true);
+      window.clearTimeout(suppressTimer);
+      window.clearTimeout(muteTimer);
+      el.classList.remove('is-dragging');
+      el.style.removeProperty('scroll-behavior');
+    };
+  }, []);
 
   const go = (id) => {
-    setActive(String(id));
     const target = id === 'all'
       ? document.getElementById('menu-kategori-mulai')
       : document.getElementById(`kategori-${id}`);
+    if (!target) return;
 
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActive(String(id));
+    centerPill(id);
+    const top = target.getBoundingClientRect().top + window.scrollY - offset - 16;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   };
 
   return (
-    <nav className="menu-cat-nav" id="menu-kategori-nav" aria-label="Navigasi kategori menu">
+    <nav className="menu-cat-nav" id="menu-kategori-nav" aria-label="Navigasi kategori menu" ref={navRef}>
       <div className="menu-cat-scroll" ref={scrollRef}>
         <button
           type="button"
+          data-kategori-tab="all"
           className={`menu-cat-pill${active === 'all' ? ' active' : ''}`}
           onClick={() => go('all')}
         >
@@ -170,6 +335,7 @@ function CategoryNav({ kategori }) {
           <button
             type="button"
             key={k.id}
+            data-kategori-tab={String(k.id)}
             className={`menu-cat-pill${active === String(k.id) ? ' active' : ''}`}
             onClick={() => go(k.id)}
           >
@@ -212,8 +378,61 @@ function MenuPhoto({ item }) {
 
 export default function Menu({
   nama, panggilan, orang, needsProfile, qr, scanLocked, scanSumber, mejaList, tipe, meja,
-  kategori, menuFlat, levelMap, editData, editInvalid,
+  kategori, menuFlat, katalogVersi, levelMap, editData, editInvalid,
 }) {
+  // Katalog hidup dari /api/menu (sumber sama dengan /stok) agar perubahan
+  // harga/nama/stok/foto/kategori langsung tampil tanpa reload halaman.
+  const [katalog, setKatalog] = useState({ kategori: kategori || [], menuFlat: menuFlat || {}, versi: katalogVersi || '' });
+  const versiRef = useRef(katalogVersi || '');
+  const { kategori: kategoriLive, menuFlat: menuFlatLive } = katalog;
+
+  useEffect(() => {
+    versiRef.current = katalogVersi || '';
+    setKatalog({ kategori: kategori || [], menuFlat: menuFlat || {}, versi: katalogVersi || '' });
+  }, [kategori, menuFlat, katalogVersi]);
+
+  const muatKatalog = useCallback(async () => {
+    try {
+      const res = await fetch('/api/menu', {
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!Array.isArray(data.kategori) || !data.menuFlat) return;
+      if (data.versi && versiRef.current && data.versi === versiRef.current) return;
+      versiRef.current = data.versi || '';
+      setKatalog({ kategori: data.kategori, menuFlat: data.menuFlat, versi: data.versi || '' });
+    } catch {
+      // Tetap pakai katalog terakhir bila koneksi sementara terputus.
+    }
+  }, []);
+
+  useEffect(() => {
+    muatKatalog();
+    const timer = window.setInterval(muatKatalog, KATALOG_REFRESH_MS);
+    const onAktif = () => {
+      if (document.visibilityState === 'visible') muatKatalog();
+    };
+    const onKatalogBerubah = () => muatKatalog();
+    const onStorage = (e) => {
+      if (e.key === KATALOG_KEY) muatKatalog();
+    };
+
+    window.addEventListener('focus', onAktif);
+    document.addEventListener('visibilitychange', onAktif);
+    window.addEventListener('seblak:katalog', onKatalogBerubah);
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onAktif);
+      document.removeEventListener('visibilitychange', onAktif);
+      window.removeEventListener('seblak:katalog', onKatalogBerubah);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [muatKatalog]);
+
   const [people, setPeople] = useState(() => (
     (orang?.length ? orang : [nama || '']).map((nm) => orangBaru(nm))
   ));
@@ -225,6 +444,35 @@ export default function Menu({
   const [cartOpen, setCartOpen] = useState(false);
   const [editItemKey, setEditItemKey] = useState(null);
   const [cartError, setCartError] = useState('');
+  const [racikanOpen, setRacikanOpen] = useState(true);
+  const stickyBarRef = useRef(null);
+  const racikanPanelRef = useRef(null);
+
+  // Tinggi compact bar dipakai oleh bar kategori & scroll-margin-top lewat CSS var.
+  // Diukur dari DOM (bukan angka tetap) agar tidak ada lompatan saat baris orang
+  // kedua muncul atau teks membungkus di layar sempit.
+  useEffect(() => {
+    const el = stickyBarRef.current;
+    if (!el) return undefined;
+    const update = () => {
+      document.documentElement.style.setProperty('--menu-sticky-height', `${Math.round(el.getBoundingClientRect().height)}px`);
+      window.dispatchEvent(new Event('seblak:sticky-ukur'));
+    };
+
+    update();
+    let observer = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(update);
+      observer.observe(el);
+    } else {
+      window.addEventListener('resize', update);
+    }
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
   // Muat keranjang sekali saat halaman dibuka. Data pelanggan dari sesi
   // menjadi acuan jumlah orang; racikan lama dipetakan berdasarkan urutan.
@@ -240,7 +488,7 @@ export default function Menu({
         level: Number(p.level) || 0,
         jenis: p.jenisSeblak || 'kuah',
         catatan: p.catatan || '',
-        items: normalItems(p.items, menuFlat, p.itemCatatan),
+        items: normalItems(p.items, menuFlatLive, p.itemCatatan),
       })));
       setEditKode(editData.kode);
       setEditCatatan(editData.catatan || '');
@@ -259,7 +507,7 @@ export default function Menu({
           level: Number(sp.level) || 0,
           jenis: sp.jenis || 'kuah',
           catatan: sp.catatan || '',
-          items: normalItems(sp.items, menuFlat),
+          items: normalItems(sp.items, menuFlatLive),
         };
       }
       if (i === 0 && savedTunggal) {
@@ -268,7 +516,7 @@ export default function Menu({
           level: Number(savedTunggal.level) || 0,
           jenis: savedTunggal.jenis || 'kuah',
           catatan: '',
-          items: normalItems(savedTunggal.items, menuFlat),
+          items: normalItems(savedTunggal.items, menuFlatLive),
         };
       }
       return orangBaru(nm);
@@ -300,6 +548,30 @@ export default function Menu({
       version: 2, orang: people, editKode, editCatatan, active,
     }));
   }, [hydrated, people, editKode, editCatatan, active]);
+
+  // Samakan keranjang dengan katalog terbaru: nama/harga/porsi mengikuti /stok,
+  // dan item yang stoknya habis atau dinonaktifkan otomatis dikeluarkan.
+  useEffect(() => {
+    if (!hydrated) return;
+    setPeople((prev) => prev.map((p) => {
+      const items = { ...(p.items || {}) };
+      let berubah = false;
+      Object.keys(items).forEach((id) => {
+        const baru = menuFlatLive[id];
+        const lama = items[id];
+        if (!baru || baru.habis) {
+          delete items[id];
+          berubah = true;
+          return;
+        }
+        if (lama.nama !== baru.nama || Number(lama.harga) !== Number(baru.harga) || lama.satuan !== baru.satuan) {
+          items[id] = { ...lama, nama: baru.nama, harga: Number(baru.harga), satuan: baru.satuan };
+          berubah = true;
+        }
+      });
+      return berubah ? { ...p, items } : p;
+    }));
+  }, [menuFlatLive, hydrated]);
 
   // Tutup editor item otomatis bila item dihapus dari keranjang.
   useEffect(() => {
@@ -406,6 +678,13 @@ export default function Menu({
     setCartOpen(true);
   };
 
+  const bukaRacikan = () => {
+    setRacikanOpen(true);
+    window.requestAnimationFrame(() => {
+      racikanPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
   const checkout = () => {
     if (!people.length || !totals.count) {
       setCartError('Keranjang masih kosong. Pilih minimal satu bahan.');
@@ -453,7 +732,7 @@ export default function Menu({
             </span>
             <span className="menu-mode-chip">
               <i className={`bi ${tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'}`}></i>
-              {tipe === 'takeaway' ? 'Bawa Pulang' : `Meja ${meja}`}
+              {modeLabel(tipe, meja, Boolean(qr || scanLocked))}
             </span>
             {editData && (
               <span className="menu-mode-chip is-edit">
@@ -477,95 +756,130 @@ export default function Menu({
       {editInvalid && <div className="alert alert-warning">Pesanan tidak dapat diubah (mungkin sudah diproses kasir).</div>}
       {editData && <div className="alert alert-info">Mengubah pesanan <strong>{editData.kode}</strong>. Simpan perubahan saat checkout.</div>}
 
-      {people.length > 0 && (
-        <div className="person-switcher mb-3">
-          <div className="person-switcher-label">
-            <i className="bi bi-people-fill"></i> Pesanan untuk:
+      {/* Sticky compact bar: menggantikan blok "Pesanan untuk" + ringkasan Racikan
+          agar tetap terlihat saat pelanggan scroll memilih topping. */}
+      <div className="menu-sticky-bar" id="menu-sticky-bar" ref={stickyBarRef}>
+        <div className="menu-sticky-main">
+          <div className="menu-sticky-person">
+            <span className="menu-avatar">{(current.nama || '?').charAt(0).toUpperCase()}</span>
+            <div className="menu-sticky-person-text">
+              <div className="menu-sticky-name">
+                <span className="text-truncate">{current.nama || `Orang ${active + 1}`}</span>
+                {people.length > 1 && <span className="menu-person-count">{people.length} orang</span>}
+              </div>
+              <div className="menu-sticky-sub" aria-live="polite">
+                {totalsPerOrang[active]?.count || 0} item · {rp(totalsPerOrang[active]?.total || 0)}
+              </div>
+            </div>
           </div>
-          <div className="person-tabs" role="tablist" aria-label="Pilih orang yang sedang meracik">
+
+          <div className="menu-sticky-racikan" aria-live="polite">
+            <span className="menu-sticky-spice" style={{ background: aktifLevel.color }} />
+            <span className="text-truncate">{aktifJenis.nama}</span>
+            <span className="menu-live-dot" />
+            <span className="text-truncate">Lvl {current.level} - {aktifLevel.label}</span>
+          </div>
+
+          <div className="menu-sticky-actions">
+            <button type="button" className="menu-sticky-btn" onClick={bukaRacikan} aria-controls="menu-racikan-panel" aria-expanded={racikanOpen}>
+              <i className="bi bi-sliders2"></i><span>Ubah Racikan</span>
+            </button>
+            <button type="button" className="menu-sticky-btn is-cart" onClick={bukaKeranjang}>
+              <i className="bi bi-basket2"></i><span>Keranjang</span>
+              {totals.count > 0 && <span className="menu-sticky-cart-count">{totals.count}</span>}
+            </button>
+          </div>
+        </div>
+
+        {people.length >= 2 && (
+          <div className="menu-sticky-people" role="tablist" aria-label="Pilih orang yang sedang meracik">
             {people.map((p, i) => (
               <button
                 type="button"
                 key={i}
                 role="tab"
                 aria-selected={active === i}
-                className={`person-tab${active === i ? ' is-active' : ''}${totalsPerOrang[i]?.count ? '' : ' is-empty'}`}
+                className={`menu-sticky-person-pill${active === i ? ' is-active' : ''}${totalsPerOrang[i]?.count ? '' : ' is-empty'}`}
                 onClick={() => setActive(i)}
               >
-                <span className="person-tab-name">
-                  <span className="menu-avatar">{((p.nama || '?').charAt(0)).toUpperCase()}</span>
-                  {p.nama || `Orang ${i + 1}`}
-                </span>
-                <span className="person-tab-meta">
-                  {totalsPerOrang[i]?.count || 0} item · {rp(totalsPerOrang[i]?.total || 0)}
-                </span>
+                <span className="menu-avatar">{((p.nama || '?').charAt(0)).toUpperCase()}</span>
+                <span className="menu-sticky-pill-name text-truncate">{p.nama || `Orang ${i + 1}`}</span>
+                <small>{totalsPerOrang[i]?.count || 0} item · {rp(totalsPerOrang[i]?.total || 0)}</small>
               </button>
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      <div className="card card-soft menu-options-card mb-3">
+      <div className={`card card-soft menu-options-card mb-3${racikanOpen ? '' : ' is-collapsed'}`} id="menu-racikan-panel" ref={racikanPanelRef}>
         <div className="card-body">
-          <div className="menu-options-head">
+          <div className="menu-racikan-head">
             <div>
               <h5 className="fw-bold mb-0">Racikan {current.nama || `Orang ${active + 1}`}</h5>
               <div className="small text-secondary">Pilih jenis seblak dan tingkat pedas untuk orang ini.</div>
             </div>
-            <span className="menu-live-summary" aria-live="polite">
-              <i className="bi bi-sliders2"></i>
-              <span>{aktifJenis.nama}</span>
-              <span className="menu-live-dot" />
-              <span>Lvl {current.level} - {aktifLevel.label}</span>
-            </span>
+            <button
+              type="button"
+              className="menu-racikan-toggle"
+              onClick={() => setRacikanOpen((v) => !v)}
+              aria-expanded={racikanOpen}
+              aria-controls="menu-racikan-isi"
+            >
+              <i className={`bi ${racikanOpen ? 'bi-chevron-up' : 'bi-chevron-down'}`}></i>
+              {racikanOpen ? 'Lipat' : 'Buka Racikan'}
+            </button>
           </div>
 
-          <div className="menu-option-block">
-            <div className="menu-option-head">
-              <div className="menu-option-title"><i className="bi bi-bowl-hot"></i> Jenis Seblak</div>
-              <div className="menu-option-hint">Pilih tekstur kuah</div>
-            </div>
-            <div className="menu-jenis-grid">
-              {JENIS_SEBLAK.map((j) => (
-                <button
-                  key={j.id}
-                  type="button"
-                  className={`menu-type-card${current.jenis === j.id ? ' is-selected' : ''}`}
-                  onClick={() => { ubahOrang(active, { jenis: j.id }); setCartError(''); }}
-                  aria-pressed={current.jenis === j.id}
-                  data-jenis={j.id}
-                >
-                  <span className="menu-type-icon"><i className={`bi ${j.icon}`}></i></span>
-                  <span className="menu-type-body">
-                    <span className="menu-type-name">{j.nama}</span>
-                    <span className="menu-type-desc">{j.desc}</span>
-                  </span>
-                  <span className="menu-type-check"><i className="bi bi-check-lg"></i></span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <hr className="menu-sep" />
-
-          <div className="menu-level-block">
-            <div className="menu-level-head">
-              <div className="menu-level-title">
-                Tingkat Pedas: Lvl {current.level} - <span>{aktifLevel.label}</span>
+          {racikanOpen && (
+            <div id="menu-racikan-isi">
+              <div className="menu-option-block">
+                <div className="menu-option-head">
+                  <div className="menu-option-title"><i className="bi bi-bowl-hot"></i> Jenis Seblak</div>
+                  <div className="menu-option-hint">Pilih tekstur kuah</div>
+                </div>
+                <div className="menu-jenis-grid">
+                  {JENIS_SEBLAK.map((j) => (
+                    <button
+                      key={j.id}
+                      type="button"
+                      className={`menu-type-card${current.jenis === j.id ? ' is-selected' : ''}`}
+                      onClick={() => { ubahOrang(active, { jenis: j.id }); setCartError(''); }}
+                      aria-pressed={current.jenis === j.id}
+                      data-jenis={j.id}
+                    >
+                      <span className="menu-type-icon"><i className={`bi ${j.icon}`}></i></span>
+                      <span className="menu-type-body">
+                        <span className="menu-type-name">{j.nama}</span>
+                        <span className="menu-type-desc">{j.desc}</span>
+                      </span>
+                      <span className="menu-type-check"><i className="bi bi-check-lg"></i></span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <span className="spice-pill" data-level={current.level} style={{ background: aktifLevel.color, color: current.level >= 4 ? '#fff' : '#450a0a' }}>
-                <i className="bi bi-fire"></i>{aktifLevel.label}
-              </span>
+
+              <hr className="menu-sep" />
+
+              <div className="menu-level-block">
+                <div className="menu-level-head">
+                  <div className="menu-level-title">
+                    Tingkat Pedas: Lvl {current.level} - <span>{aktifLevel.label}</span>
+                  </div>
+                  <span className="spice-pill" data-level={current.level} style={{ background: aktifLevel.color }}>
+                    <i className="bi bi-fire"></i>{aktifLevel.label}
+                  </span>
+                </div>
+                <LevelGrid levels={daftarLevel} value={current.level} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
+              </div>
             </div>
-            <LevelGrid levels={daftarLevel} value={current.level} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
-          </div>
+          )}
         </div>
       </div>
 
-      <CategoryNav kategori={kategori} />
+      <CategoryNav kategori={kategoriLive} />
       <div id="menu-kategori-mulai" className="menu-cat-anchor" aria-hidden="true" />
 
-      {kategori.map((k) => (
+      {kategoriLive.map((k) => (
         <section className="menu-cat-section mb-4" id={`kategori-${k.id}`} data-kategori-id={k.id} key={k.id}>
           <div className="menu-section-head">
             <div className="d-flex align-items-center gap-2">
@@ -574,6 +888,9 @@ export default function Menu({
             </div>
             <span className="menu-count-chip">{k.items.length} pilihan</span>
           </div>
+          {k.items.length === 0 ? (
+            <div className="menu-empty-kategori">Belum ada topping tersedia di kategori ini.</div>
+          ) : (
           <div className="row g-3">
             {k.items.map((m) => (
               <div className="col-12 col-sm-6 col-lg-4" key={m.id}>
@@ -581,7 +898,7 @@ export default function Menu({
                   <MenuPhoto item={m} />
                   <div className="card-body p-3">
                     <div className="menu-item-top">
-                      <div className="fw-semibold text-break">{m.nama}</div>
+                      <div className="fw-semibold text-break"><ToppingName nama={m.nama} /></div>
                       <span className={`menu-stock${m.habis ? ' is-off' : ' is-on'}`}>
                         <i className={`bi ${m.habis ? 'bi-x-circle' : 'bi-check-circle-fill'}`}></i>
                         {m.habis ? 'Habis' : 'Tersedia'}
@@ -603,6 +920,7 @@ export default function Menu({
               </div>
             ))}
           </div>
+          )}
         </section>
       ))}
 
@@ -664,7 +982,7 @@ export default function Menu({
                   <div className="form-label small fw-semibold mb-0">
                     Tingkat Pedas: Lvl {current.level} - <span className="text-secondary">{aktifLevel.label}</span>
                   </div>
-                  <span className="spice-pill" data-level={current.level} style={{ background: aktifLevel.color, color: current.level >= 4 ? '#fff' : '#450a0a' }}>
+                  <span className="spice-pill" data-level={current.level} style={{ background: aktifLevel.color }}>
                     <i className="bi bi-fire"></i>{aktifLevel.label}
                   </span>
                 </div>
@@ -722,7 +1040,7 @@ export default function Menu({
                         <div className="cart-item" key={it.id}>
                           <div className="d-flex justify-content-between gap-2">
                             <div className="cart-item-info">
-                              <div className="fw-semibold text-break">{it.nama}</div>
+                              <div className="fw-semibold text-break"><ToppingName nama={it.nama} /></div>
                               <div className="small text-secondary">{rp(it.harga)} / {it.satuan || 'item'}</div>
                               {it.catatan && (
                                 <div className="small text-brand mt-1"><i className="bi bi-chat-left-text me-1"></i>{it.catatan}</div>

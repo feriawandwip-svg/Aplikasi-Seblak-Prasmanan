@@ -104,8 +104,9 @@ class OwnerKaryawanController extends Controller
     {
         $this->authorizeAdmin($request);
         $data = $this->validateKaryawan($request);
+        $isKasir = $this->isKasirBagian($data['bagian_id'] ?? null);
 
-        $id = DB::transaction(function () use ($data) {
+        $id = DB::transaction(function () use ($data, $isKasir) {
             return DB::table('kasir')->insertGetId([
                 'kode_karyawan' => ($data['kode_karyawan'] ?? null) ?: null,
                 'nama_kasir' => $data['nama'],
@@ -114,42 +115,82 @@ class OwnerKaryawanController extends Controller
                 'alamat' => ($data['alamat'] ?? null) ?: null,
                 'catatan' => ($data['catatan'] ?? null) ?: null,
                 'bagian_id' => ($data['bagian_id'] ?? null) ?: null,
-                'username' => $data['username'],
-                'password' => Hash::make(self::PASSWORD_AWAL),
-                'aktif' => (bool) ($data['aktif'] ?? true),
+                'username' => $isKasir ? $data['username'] : null,
+                'password' => $isKasir ? Hash::make(self::PASSWORD_AWAL) : null,
+                'aktif' => $isKasir ? (bool) ($data['aktif'] ?? true) : (bool) ($data['aktif'] ?? true),
             ]);
         });
 
         AuditLog::record($request, 'create', 'karyawan', "Menambah karyawan {$data['nama']}", [
-            'username' => $data['username'], 'role' => 'kasir', 'table' => 'kasir',
+            'username' => $isKasir ? $data['username'] : null,
+            'role' => $isKasir ? 'kasir' : null,
+            'table' => 'kasir',
+            'bagian_kasir' => $isKasir,
         ], 'kasir', (int) $id);
 
-        return back()->with('ok', 'Karyawan ditambahkan. Akun kasir otomatis dibuat dengan kata sandi awal '.self::PASSWORD_AWAL.'.');
+        $pesan = $isKasir
+            ? 'Karyawan ditambahkan. Akun kasir otomatis dibuat dengan kata sandi awal '.self::PASSWORD_AWAL.'.'
+            : 'Karyawan ditambahkan. Bagian ini tidak memerlukan akun login kasir.';
+
+        return back()->with('ok', $pesan);
     }
 
     public function updateKaryawan(Request $request, string $table, int $id)
     {
         $this->authorizeAdmin($request);
-        $this->karyawanRow($table, $id);
+        $row = $this->karyawanRow($table, $id);
         $data = $this->validateKaryawan($request, $id);
+        $isKasir = $this->isKasirBagian($data['bagian_id'] ?? null);
+        $punyaLoginSebelumnya = filled($row->username ?? null) || filled($row->password ?? null);
 
-        DB::table('kasir')->where('id', $id)->update([
-            'kode_karyawan' => ($data['kode_karyawan'] ?? null) ?: null,
-            'nama_kasir' => $data['nama'],
-            'kontak' => ($data['kontak'] ?? null) ?: null,
-            'tanggal_masuk' => ($data['tanggal_masuk'] ?? null) ?: null,
-            'alamat' => ($data['alamat'] ?? null) ?: null,
-            'catatan' => ($data['catatan'] ?? null) ?: null,
-            'bagian_id' => ($data['bagian_id'] ?? null) ?: null,
-            'username' => $data['username'],
-            'aktif' => (bool) ($data['aktif'] ?? true),
-        ]);
+        DB::transaction(function () use ($data, $id, $isKasir, $row) {
+            $update = [
+                'kode_karyawan' => ($data['kode_karyawan'] ?? null) ?: null,
+                'nama_kasir' => $data['nama'],
+                'kontak' => ($data['kontak'] ?? null) ?: null,
+                'tanggal_masuk' => ($data['tanggal_masuk'] ?? null) ?: null,
+                'alamat' => ($data['alamat'] ?? null) ?: null,
+                'catatan' => ($data['catatan'] ?? null) ?: null,
+                'bagian_id' => ($data['bagian_id'] ?? null) ?: null,
+                'aktif' => (bool) ($data['aktif'] ?? true),
+            ];
+
+            if ($isKasir) {
+                $update['username'] = $data['username'];
+                // Pertahankan password lama; buat default hanya jika belum pernah punya.
+                if (blank($row->password ?? null)) {
+                    $update['password'] = Hash::make(self::PASSWORD_AWAL);
+                }
+            } else {
+                // Cabut akun login kasir secara aman saat pindah ke bagian non-kasir.
+                $update['username'] = null;
+                $update['password'] = null;
+            }
+
+            DB::table('kasir')->where('id', $id)->update($update);
+        });
+
+        // Jika login dicabut, hapus identitas sesi kasir yang masih aktif agar tidak bisa akses.
+        if (! $isKasir && $punyaLoginSebelumnya) {
+            $this->hapusIdentitasSesi($request, $id);
+        }
 
         AuditLog::record($request, 'update', 'karyawan', "Memperbarui karyawan {$data['nama']}", [
-            'username' => $data['username'], 'table' => 'kasir', 'aktif' => (bool) ($data['aktif'] ?? true),
+            'username' => $isKasir ? $data['username'] : null,
+            'table' => 'kasir',
+            'aktif' => (bool) ($data['aktif'] ?? true),
+            'bagian_kasir' => $isKasir,
+            'login_dicabut' => ! $isKasir && $punyaLoginSebelumnya,
         ], 'kasir', $id);
 
-        return back()->with('ok', 'Data karyawan diperbarui.');
+        $pesan = 'Data karyawan diperbarui.';
+        if (! $isKasir && $punyaLoginSebelumnya) {
+            $pesan = 'Data karyawan diperbarui. Akun login kasir dicabut karena bagian bukan Kasir.';
+        } elseif ($isKasir && ! $punyaLoginSebelumnya) {
+            $pesan = 'Data karyawan diperbarui. Akun kasir aktif dengan kata sandi awal '.self::PASSWORD_AWAL.' (jika belum pernah disetel).';
+        }
+
+        return back()->with('ok', $pesan);
     }
 
     /**
@@ -181,6 +222,11 @@ class OwnerKaryawanController extends Controller
     {
         $this->authorizeAdmin($request);
         $row = $this->karyawanRow($table, $id);
+
+        if (blank($row->username ?? null)) {
+            return back()->with('error', 'Karyawan non-kasir tidak memiliki akun login kasir.');
+        }
+
         $aktif = ! (bool) ($row->aktif ?? true);
 
         $staf = $request->attributes->get('staf');
@@ -193,7 +239,7 @@ class OwnerKaryawanController extends Controller
             'table' => 'kasir', 'aktif' => $aktif,
         ], 'kasir', $id);
 
-        return back()->with('ok', $aktif ? 'Karyawan diaktifkan.' : 'Karyawan dinonaktifkan.');
+        return back()->with('ok', $aktif ? 'Akun login kasir diaktifkan.' : 'Akun login kasir dinonaktifkan.');
     }
 
     private function authorizeAdmin(Request $request): void
@@ -238,7 +284,7 @@ class OwnerKaryawanController extends Controller
             'bagian_id' => isset($r->bagian_id) && $r->bagian_id ? (int) $r->bagian_id : null,
             'bagian_nama' => isset($r->bagian_id) && $r->bagian_id ? ($bagian[$r->bagian_id] ?? null) : null,
             'username' => $r->username,
-            'role' => 'kasir',
+            'role' => filled($r->username ?? null) ? 'kasir' : null,
             'aktif' => (bool) ($r->aktif ?? true),
         ])->values()->all();
     }
@@ -260,6 +306,8 @@ class OwnerKaryawanController extends Controller
             ]);
         }
 
+        $isKasir = $this->isKasirBagian($request->input('bagian_id'));
+
         $data = $request->validate([
             'kode_karyawan' => ['nullable', 'string', 'max:30'],
             'nama' => ['required', 'string', 'max:80'],
@@ -268,24 +316,31 @@ class OwnerKaryawanController extends Controller
             'alamat' => ['nullable', 'string', 'max:255'],
             'catatan' => ['nullable', 'string', 'max:255'],
             'bagian_id' => ['nullable', 'integer', 'exists:bagian,id'],
-            'username' => ['required', 'string', 'max:50', 'alpha_dash'],
+            'username' => $isKasir
+                ? ['required', 'string', 'max:50', 'alpha_dash']
+                : ['nullable', 'string', 'max:50', 'alpha_dash'],
             'aktif' => ['nullable', 'boolean'],
         ]);
+
+        // Normalisasi: username non-kasir selalu null agar tidak tersimpan/usang.
+        $data['username'] = $isKasir ? ($data['username'] ?? null) : null;
 
         $this->ensureUnique($data['username'], $data['kode_karyawan'] ?? null, $id);
 
         return $data;
     }
 
-    private function ensureUnique(string $username, ?string $kode, ?int $id): void
+    private function ensureUnique(?string $username, ?string $kode, ?int $id): void
     {
-        foreach (['kasir', 'pengguna'] as $tbl) {
-            $q = DB::table($tbl)->where('username', $username);
-            if ($id && $tbl === 'kasir') {
-                $q->where('id', '!=', $id);
-            }
-            if ($q->exists()) {
-                throw ValidationException::withMessages(['username' => 'Username sudah dipakai.']);
+        if (filled($username)) {
+            foreach (['kasir', 'pengguna'] as $tbl) {
+                $q = DB::table($tbl)->where('username', $username);
+                if ($id && $tbl === 'kasir') {
+                    $q->where('id', '!=', $id);
+                }
+                if ($q->exists()) {
+                    throw ValidationException::withMessages(['username' => 'Username sudah dipakai.']);
+                }
             }
         }
 
@@ -298,6 +353,17 @@ class OwnerKaryawanController extends Controller
                 throw ValidationException::withMessages(['kode_karyawan' => 'Kode karyawan sudah dipakai.']);
             }
         }
+    }
+
+    private function isKasirBagian(mixed $bagianId): bool
+    {
+        if (blank($bagianId)) {
+            return false;
+        }
+
+        $bagian = Bagian::query()->find($bagianId);
+
+        return $bagian !== null && strcasecmp(trim((string) $bagian->nama), 'Kasir') === 0;
     }
 
     private function hapusIdentitasSesi(Request $request, int $id): void

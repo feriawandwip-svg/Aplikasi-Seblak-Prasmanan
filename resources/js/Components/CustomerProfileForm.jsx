@@ -60,7 +60,7 @@ export default function CustomerProfileForm({
     ? (terkunci ? 'Bawa Pulang (QR Kasir)' : 'Bawa Pulang')
     : mejaKirim
       ? `Makan di Tempat • ${mejaLabel(mejaKirim)}${terkunci ? ' (QR Meja)' : ''}`
-      : 'Scan QR Meja';
+      : (terkunci ? 'Makan di Tempat • Tanpa Meja (QR)' : 'Scan QR Meja');
   const statusSource = terkunci
     ? (scan?.sumber || 'terkunci dari QR')
     : (dariScan ? 'hasil scan QR' : (meja ? 'dari sesi' : 'nomor meja otomatis'));

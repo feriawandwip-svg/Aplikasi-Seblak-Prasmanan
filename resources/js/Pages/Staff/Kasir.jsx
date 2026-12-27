@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import StaffLayout from '../../Layouts/StaffLayout';
+import ToppingName from '../../Components/ToppingName';
 import {
   labelStatusPembayaran,
   labelStatusPesanan,
@@ -74,7 +75,7 @@ function printStruk(o) {
       <table>
         ${(r.details || []).map((d) => `
           <tr>
-            <td>${d.nama_barang} x${d.qty}${d.catatan ? `<div style="color:#b23c17;font-size:11px">${d.catatan}</div>` : ''}</td>
+            <td>${d.nama_barang} x${d.qty}${d.catatan ? `<div style="color:var(--sb-primary);font-size:11px">${d.catatan}</div>` : ''}</td>
             <td style="text-align:right">${rp(d.subtotal)}</td>
           </tr>`).join('')}
         ${Number(r.surcharge_level) > 0 ? `<tr><td>Biaya Level ${r.level}</td><td style="text-align:right">${rp(r.surcharge_level)}</td></tr>` : ''}
@@ -228,7 +229,7 @@ function OrderDetailModal({ order, onClose, readOnly, busy, onAction, onReceipt 
                 <div className="kasir-block-label"><i className="bi bi-basket" aria-hidden="true"></i>Topping ({(r.details || []).length})</div>
                 <div className="kasir-topping-list">
                   {(r.details || []).length === 0 ? <span className="text-secondary small">Belum ada topping.</span> : (r.details || []).map((d) => (
-                    <span className="kasir-topping" key={d.id}><span>{d.nama_barang}</span><b>x{d.qty}</b>{d.catatan && <em>{d.catatan}</em>}</span>
+                    <span className="kasir-topping" key={d.id}><span><ToppingName nama={d.nama_barang} /></span><b>x{d.qty}</b>{d.catatan && <em>{d.catatan}</em>}</span>
                   ))}
                 </div>
               </div>
@@ -337,7 +338,7 @@ function ReceiptModal({ order, onClose }) {
                   {(r.details || []).map((d) => (
                     <tr key={d.id}>
                       <td>
-                        {d.nama_barang}
+                        <ToppingName nama={d.nama_barang} />
                         {d.catatan && <div className="kasir-receipt-item-note">{d.catatan}</div>}
                       </td>
                       <td>{d.qty}</td>

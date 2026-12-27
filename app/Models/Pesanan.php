@@ -44,6 +44,11 @@ class Pesanan extends Model
         return $this->belongsTo(Kuah::class, 'id_kuah');
     }
 
+    public function kasir()
+    {
+        return $this->belongsTo(Kasir::class, 'id_kasir');
+    }
+
     public function pelanggan()
     {
         return $this->belongsTo(Pelanggan::class, 'id_pelanggan');

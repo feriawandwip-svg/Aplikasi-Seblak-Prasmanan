@@ -195,6 +195,183 @@ class OmzetPageTest extends TestCase
             });
     }
 
+    public function test_pencarian_cepat_menyaring_riwayat_dan_grafik_tanpa_menghitung_pesanan_tidak_lunas(): void
+    {
+        $pelanggan = Pelanggan::create(['nama_pelanggan' => 'Rizki', 'id_meja' => null]);
+        $sinta = Pelanggan::create(['nama_pelanggan' => 'Sinta', 'id_meja' => null]);
+
+        $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-SEARCH-1',
+            'nama_pelanggan' => 'Rizki',
+            'no_meja' => 7,
+            'approved_by_name' => 'Kasir Andi',
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disajikan',
+            'tot_harga' => 45000,
+            'dibuat_pada' => Carbon::create(2026, 12, 13, 9, 0, 0),
+        ]);
+        $this->buatPesanan($sinta, [
+            'kode' => 'SBL-SEARCH-2',
+            'nama_pelanggan' => 'Sinta',
+            'no_meja' => 3,
+            'approved_by_name' => 'Kasir Budi',
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disetujui_kasir',
+            'tot_harga' => 30000,
+            'dibuat_pada' => Carbon::create(2026, 12, 13, 14, 0, 0),
+        ]);
+        $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-SEARCH-BATAL',
+            'nama_pelanggan' => 'Rizki',
+            'no_meja' => 7,
+            'status_pembayaran' => 'batal',
+            'status_pesanan' => 'batal',
+            'tot_harga' => 99000,
+            'dibuat_pada' => Carbon::create(2026, 12, 13, 10, 0, 0),
+        ]);
+
+        foreach ([
+            'SBL-SEARCH-1' => [45000.0, 1],
+            'Sinta' => [30000.0, 1],
+            '7' => [45000.0, 1],
+            'Kasir Andi' => [45000.0, 1],
+            'tunai' => [75000.0, 2],
+        ] as $q => [$omzet, $transaksi]) {
+            $this->withSession($this->sesi('kasir'))
+                ->get(route('omzet.index', ['q' => $q]))
+                ->assertOk()
+                ->assertInertia(function (Assert $page) use ($q, $omzet, $transaksi) {
+                    $props = $page->toArray()['props'];
+                    $this->assertSame((string) $q, $props['filters']['q']);
+                    $this->assertCount($transaksi, $props['riwayat']);
+                    $this->assertSame($omzet, (float) $props['harian']['omzet']);
+                    $this->assertSame($omzet, (float) $props['grafik_riwayat']['total_omzet']);
+                    $this->assertSame($transaksi, (int) $props['grafik_riwayat']['total_transaksi']);
+                    $this->assertCount(24, $props['grafik_riwayat']['titik']);
+                });
+        }
+
+        $this->withSession($this->sesi('kasir'))
+            ->get(route('omzet.index', ['q' => 'Sinta']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) {
+                $props = $page->toArray()['props'];
+                $this->assertSame('SBL-SEARCH-2', $props['riwayat'][0]['kode']);
+                $this->assertSame('Kasir Budi', $props['riwayat'][0]['approved_by_name']);
+                $this->assertSame(30000.0, (float) $props['grafik_riwayat']['total_omzet']);
+                $this->assertSame(1, (int) collect($props['grafik_riwayat']['titik'])->firstWhere('kunci', '14')['transaksi']);
+            });
+    }
+
+    public function test_drill_down_harian_dan_bulanan_menyinkronkan_periode_grafik_dan_riwayat(): void
+    {
+        $pelanggan = Pelanggan::create(['nama_pelanggan' => 'Pemesan Drill', 'id_meja' => null]);
+
+        $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-DRILL-1',
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disajikan',
+            'tot_harga' => 15000,
+            'dibuat_pada' => Carbon::create(2026, 11, 20, 8, 0, 0),
+        ]);
+        $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-DRILL-2',
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disajikan',
+            'tot_harga' => 25000,
+            'dibuat_pada' => Carbon::create(2026, 11, 21, 16, 0, 0),
+        ]);
+        $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-DRILL-PENDING',
+            'status_pembayaran' => 'pending',
+            'status_pesanan' => 'baru',
+            'tot_harga' => 99000,
+            'dibuat_pada' => Carbon::create(2026, 11, 21, 17, 0, 0),
+        ]);
+
+        // Klik batang tanggal 20 Nov -> mode harian, bulan ikut tersinkron.
+        $this->withSession($this->sesi('kasir'))
+            ->get(route('omzet.index', ['tanggal' => '2026-11-20', 'mode' => 'harian']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) {
+                $props = $page->toArray()['props'];
+                $this->assertSame('2026-11-20', $props['filters']['tanggal']);
+                $this->assertSame('2026-11', $props['filters']['bulan']);
+                $this->assertSame('harian', $props['filters']['mode']);
+                $this->assertSame('harian', $props['grafik_riwayat']['mode']);
+                $this->assertSame(15000.0, (float) $props['grafik_riwayat']['total_omzet']);
+                $this->assertCount(24, $props['grafik_riwayat']['titik']);
+                $this->assertSame('2026-11-20', $props['grafik_riwayat']['kunci']);
+                $this->assertSame(['SBL-DRILL-1'], collect($props['riwayat'])->pluck('kode')->all());
+                $this->assertSame(1, (int) $props['riwayat_paginasi']['total']);
+            });
+
+        // Klik batang bulan Nov -> mode bulanan, grafik per hari & riwayat sebulan.
+        $this->withSession($this->sesi('kasir'))
+            ->get(route('omzet.index', ['bulan' => '2026-11', 'mode' => 'bulanan']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) {
+                $props = $page->toArray()['props'];
+                $this->assertSame('2026-11', $props['filters']['bulan']);
+                $this->assertSame('2026-11-30', $props['filters']['tanggal']);
+                $this->assertSame('bulanan', $props['grafik_riwayat']['mode']);
+                $this->assertSame(40000.0, (float) $props['grafik_riwayat']['total_omzet']);
+                $this->assertCount(30, $props['grafik_riwayat']['titik']);
+                $this->assertSame(1, (int) collect($props['grafik_riwayat']['titik'])->firstWhere('kunci', '2026-11-20')['transaksi']);
+                $this->assertSame(1, (int) collect($props['grafik_riwayat']['titik'])->firstWhere('kunci', '2026-11-21')['transaksi']);
+                $this->assertSame(25000.0, (float) collect($props['grafik_riwayat']['titik'])->firstWhere('kunci', '2026-11-21')['omzet']);
+                $this->assertSame(['SBL-DRILL-2', 'SBL-DRILL-1'], collect($props['riwayat'])->pluck('kode')->all());
+            });
+    }
+
+    public function test_pencarian_tanggal_atau_bulan_dan_paginasi_riwayat(): void
+    {
+        $pelanggan = Pelanggan::create(['nama_pelanggan' => 'Pemesan Halaman', 'id_meja' => null]);
+        foreach (range(1, 12) as $i) {
+            $this->buatPesanan($pelanggan, [
+                'kode' => 'SBL-HAL-'.str_pad((string) $i, 2, '0', STR_PAD_LEFT),
+                'status_pembayaran' => 'lunas',
+                'status_pesanan' => 'disajikan',
+                'tot_harga' => 10000 + $i,
+                'dibuat_pada' => Carbon::create(2026, 12, 13, 8, $i, 0),
+            ]);
+        }
+
+        $this->withSession($this->sesi('admin'))
+            ->get(route('omzet.index', ['q' => '2026-12-13']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) {
+                $props = $page->toArray()['props'];
+                $this->assertSame('', $props['filters']['q']);
+                $this->assertSame('2026-12-13', $props['filters']['tanggal']);
+                $this->assertSame('2026-12', $props['filters']['bulan']);
+                $this->assertSame(12, (int) $props['riwayat_paginasi']['total']);
+                $this->assertSame(2, (int) $props['riwayat_paginasi']['total_halaman']);
+                $this->assertCount(10, $props['riwayat']);
+            });
+
+        $this->withSession($this->sesi('admin'))
+            ->get(route('omzet.index', ['q' => '2026-11', 'mode' => 'bulanan']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) {
+                $props = $page->toArray()['props'];
+                $this->assertSame('', $props['filters']['q']);
+                $this->assertSame('2026-11', $props['filters']['bulan']);
+                $this->assertSame('2026-11-30', $props['filters']['tanggal']);
+                $this->assertSame('bulanan', $props['filters']['mode']);
+            });
+
+        $this->withSession($this->sesi('admin'))
+            ->get(route('omzet.index', ['tanggal' => '2026-12-13', 'halaman' => 2]))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) {
+                $props = $page->toArray()['props'];
+                $this->assertSame(2, (int) $props['filters']['halaman']);
+                $this->assertCount(2, $props['riwayat']);
+                $this->assertSame('SBL-HAL-02', $props['riwayat'][0]['kode']);
+            });
+    }
+
     /**
      * @return array{id: int, role: string, nama: string, table: string}
      */

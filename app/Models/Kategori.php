@@ -10,7 +10,9 @@ class Kategori extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['kode', 'nama', 'urutan'];
+    protected $fillable = ['kode', 'nama', 'urutan', 'aktif'];
+
+    protected $casts = ['aktif' => 'boolean'];
 
     public function menuItems()
     {

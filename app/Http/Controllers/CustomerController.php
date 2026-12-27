@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Kategori;
 use App\Models\Kuah;
 use App\Models\LevelPedas;
 use App\Models\Meja;
@@ -11,6 +10,7 @@ use App\Models\Pelanggan;
 use App\Models\Pesanan;
 use App\Models\PesananLog;
 use App\Models\PesananRacikan;
+use App\Services\MenuKatalog;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -164,28 +164,12 @@ class CustomerController extends Controller
             return redirect()->route('customer.index');
         }
 
-        $kategori = Kategori::with(['menuItems' => fn ($query) => $query->where('aktif', 1)->orderBy('id')])
-            ->whereHas('menuItems', fn ($query) => $query->where('aktif', 1))
-            ->orderBy('urutan')->orderBy('id')->get();
+        // Sumber katalog yang sama dengan /stok dan /api/menu.
+        $katalog = new MenuKatalog;
+        $menuByKategori = $katalog->formatUntukPelanggan();
+        $menuFlat = $katalog->formatMenuFlat($menuByKategori);
         $kuah = Kuah::where('aktif', 1)->orderBy('id')->get(['id', 'nama', 'harga']);
         $levels = LevelPedas::orderBy('level')->get(['level', 'nama_level', 'surcharge']);
-
-        $menuByKategori = [];
-        $menuFlat = [];
-        foreach ($kategori as $k) {
-            $items = $k->menuItems;
-            $menuByKategori[] = [
-                'id' => $k->id,
-                'kode' => $k->kode,
-                'nama' => $k->nama,
-                'items' => $items->map(fn ($m) => [
-                    'id' => $m->id, 'nama' => $m->nama, 'harga' => (float) $m->harga_satuan, 'satuan' => $m->satuan ?: 'porsi', 'foto' => $m->foto, 'habis' => ! $m->aktif,
-                ])->values(),
-            ];
-            foreach ($items as $m) {
-                $menuFlat[$m->id] = ['id' => $m->id, 'nama' => $m->nama, 'harga' => (float) $m->harga_satuan, 'satuan' => $m->satuan ?: 'porsi', 'foto' => $m->foto, 'habis' => ! $m->aktif];
-            }
-        }
 
         [$editData, $editInvalid] = $this->muatEditData($request);
         $orang = $this->namaOrang();
@@ -203,6 +187,7 @@ class CustomerController extends Controller
             'tipe' => $this->tipeEfektif(),
             'meja' => $this->mejaEfektif(),
             'kategori' => $menuByKategori,
+            'katalogVersi' => $katalog->versi(),
             'kuahList' => $kuah->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'harga' => (float) $k->harga])->values(),
             'menuFlat' => $menuFlat,
             'levelMap' => $levels->mapWithKeys(fn ($l) => [$l->level => (float) $l->surcharge]),
@@ -216,13 +201,19 @@ class CustomerController extends Controller
     {
         $this->ensureCustomer();
 
+        $katalog = new MenuKatalog;
+        $menuByKategori = $katalog->formatUntukPelanggan();
+
         return Inertia::render('Customer/Checkout', [
             'nama' => session('sbl_nama'),
             'panggilan' => session('sbl_panggilan') ?: session('sbl_nama'),
             'orang' => $this->namaOrang(),
+            'qr' => (bool) session('sbl_qr'),
             'lockedTipe' => $this->tipeTerkunci() ? $this->tipeEfektif() : null,
             'tipe' => $this->tipeEfektif(),
             'meja' => $this->mejaEfektif(),
+            'menuFlat' => $katalog->formatMenuFlat($menuByKategori),
+            'katalogVersi' => $katalog->versi(),
             'levelMap' => LevelPedas::pluck('surcharge', 'level'),
             'kuahList' => Kuah::where('aktif', 1)->orderBy('id')->get(['id', 'nama', 'harga'])
                 ->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'harga' => (float) $k->harga])
@@ -310,7 +301,7 @@ class CustomerController extends Controller
                 if (! $menu) {
                     continue;
                 }
-                if (! $menu->aktif) {
+                if (! MenuKatalog::tersedia($menu)) {
                     return response()->json(['ok' => false, 'message' => 'Stok "'.$menu->nama.'" sedang habis.'], 409);
                 }
                 $qty = (int) $row['qty'];

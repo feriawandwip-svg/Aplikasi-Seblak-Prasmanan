@@ -38,6 +38,7 @@ Route::middleware('staff.auth')->group(function () {
 
         Route::get('/stok', [StokController::class, 'index'])->name('stok.index');
         Route::post('/stok/kategori', [StokController::class, 'storeKategori'])->name('stok.kategori.store');
+        Route::post('/stok/kategori/reorder', [StokController::class, 'reorderKategori'])->name('stok.kategori.reorder');
         Route::put('/stok/kategori/{id}', [StokController::class, 'updateKategori'])->name('stok.kategori.update');
         Route::delete('/stok/kategori/{id}', [StokController::class, 'destroyKategori'])->name('stok.kategori.destroy');
 

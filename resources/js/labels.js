@@ -16,8 +16,17 @@ export const labelStatusPembayaran = (status) => STATUS_PEMBAYARAN[status] ?? st
 
 export const labelStatusPesanan = (status) => STATUS_PESANAN[status] ?? status;
 
+/** Label tipe/meja yang bersih, tidak pernah menampilkan "Meja null" / "Meja -". */
+export const modeLabel = (tipe, meja, qrLocked = false) => {
+  if (tipe === 'takeaway') return 'Bawa Pulang';
+  if (meja !== null && meja !== undefined && meja !== '') {
+    return `Meja ${String(meja).padStart(2, '0')}`;
+  }
+  return qrLocked ? 'Tanpa Meja (QR)' : 'Tanpa Meja';
+};
+
 export const labelTipePesanan = (pesanan) =>
-  pesanan.tipe === 'takeaway' ? 'Bawa Pulang' : `Meja ${pesanan.no_meja ?? '-'}`;
+  modeLabel(pesanan.tipe, pesanan.no_meja);
 
 // Label level pedas yang dipakai konsisten di halaman pelanggan, kasir,
 // dan halaman menu terlaris.

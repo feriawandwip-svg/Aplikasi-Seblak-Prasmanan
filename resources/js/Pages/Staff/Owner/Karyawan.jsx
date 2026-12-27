@@ -1,11 +1,16 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import StaffLayout from '../../../Layouts/StaffLayout';
 
 const hariIni = () => new Date().toLocaleDateString('en-CA');
 const emptyKaryawan = {
   kode_karyawan: '', nama: '', kontak: '', alamat: '', catatan: '',
   tanggal_masuk: hariIni(), bagian_id: '', username: '', aktif: true,
+};
+const isKasirBagian = (bagianList, bagianId) => {
+  if (!bagianId) return false;
+  const b = bagianList.find((item) => String(item.id) === String(bagianId));
+  return !!b && String(b.nama || '').trim().toLowerCase() === 'kasir';
 };
 
 export default function Karyawan({ staf, bagian = [], karyawan = [], kata_sandi_awal = '12345678' }) {
@@ -16,6 +21,17 @@ export default function Karyawan({ staf, bagian = [], karyawan = [], kata_sandi_
   const bagianEditForm = useForm({ nama: '', aktif: true });
   const kForm = useForm({ ...emptyKaryawan });
   const kEditForm = useForm({ ...emptyKaryawan });
+  const isKasirCreate = isKasirBagian(bagian, kForm.data.bagian_id);
+  const isKasirEdit = isKasirBagian(bagian, kEditForm.data.bagian_id);
+
+  // Kosongkan username saat bagian bukan Kasir agar tidak terkirim/tersisa.
+  useEffect(() => {
+    if (!isKasirCreate && kForm.data.username !== '') kForm.setData('username', '');
+  }, [isKasirCreate]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!isKasirEdit && kEditForm.data.username !== '') kEditForm.setData('username', '');
+  }, [isKasirEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submitBagian = (e) => {
     e.preventDefault();
@@ -30,13 +46,22 @@ export default function Karyawan({ staf, bagian = [], karyawan = [], kata_sandi_
   const hapusBagian = (b) => { if (confirm(`Hapus bagian "${b.nama}"?`)) router.post(`/owner/bagian/${b.id}/delete`, {}, { preserveScroll: true }); };
 
   const activeForm = editKaryawan ? kEditForm : kForm;
+  const activeIsKasir = editKaryawan ? isKasirEdit : isKasirCreate;
   const submitKaryawan = (e) => {
     e.preventDefault();
     if (editKaryawan) {
       const k = karyawan.find((x) => x.key === editKaryawan);
       if (!k) return;
+      kEditForm.transform((data) => {
+        const kasir = isKasirBagian(bagian, data.bagian_id);
+        return { ...data, username: kasir ? data.username : '' };
+      });
       kEditForm.post(`/owner/karyawan/${k.table}/${k.id}`, { preserveScroll: true, onSuccess: () => setEditKaryawan(null) });
     } else {
+      kForm.transform((data) => {
+        const kasir = isKasirBagian(bagian, data.bagian_id);
+        return { ...data, username: kasir ? data.username : '' };
+      });
       kForm.post('/owner/karyawan', { preserveScroll: true, onSuccess: () => kForm.reset() });
     }
   };
@@ -56,13 +81,17 @@ export default function Karyawan({ staf, bagian = [], karyawan = [], kata_sandi_
   };
   const batalEdit = () => { setEditKaryawan(null); kEditForm.reset(); };
   const hapusKaryawan = (k) => {
-    if (confirm(`Hapus karyawan "${k.nama}" beserta akun login kasirnya?`)) {
-      router.delete(`/owner/karyawan/${k.table}/${k.id}`, { preserveScroll: true });
+    const msg = k.username
+      ? `Hapus karyawan "${k.nama}" beserta akun login kasirnya?`
+      : `Hapus karyawan "${k.nama}"?`;
+    if (confirm(msg)) {
+      router.delete(`/owner/karyawan/${k.table}/${k.id}`, { preserveScroll: true, onSuccess: () => { if (editKaryawan === k.key) batalEdit(); } });
     }
   };
   const toggleKaryawan = (k) => {
+    if (!k.username) return;
     const aksi = k.aktif ? 'nonaktifkan' : 'aktifkan';
-    if (confirm(`${aksi.charAt(0).toUpperCase() + aksi.slice(1)} karyawan "${k.nama}"?`)) {
+    if (confirm(`${aksi.charAt(0).toUpperCase() + aksi.slice(1)} akun login kasir "${k.nama}"?`)) {
       router.post(`/owner/karyawan/${k.table}/${k.id}/toggle`, {}, { preserveScroll: true });
     }
   };
@@ -76,8 +105,8 @@ export default function Karyawan({ staf, bagian = [], karyawan = [], kata_sandi_
       </div>
       <div className="alert alert-info sb-alert" role="note">
         <i className="bi bi-info-circle me-2" aria-hidden="true"></i>
-        Karyawan baru otomatis mendapat akun login <strong>Kasir</strong> dengan kata sandi awal <code>{kata_sandi_awal}</code>.
-        Admin tidak dapat mengubah atau mereset kata sandi karyawan; perubahan dilakukan sendiri melalui menu <strong>Ubah Kata Sandi</strong>.
+        Hanya bagian <strong>Kasir</strong> yang mendapat akun login (username wajib) dengan kata sandi awal <code>{kata_sandi_awal}</code>.
+        Bagian non-kasir (Dapur/Pelayan/dll.) tidak memerlukan akun login. Admin tidak dapat mengubah atau mereset kata sandi karyawan; perubahan dilakukan sendiri melalui menu <strong>Ubah Kata Sandi</strong>.
       </div>
 
       <div className="row g-3">
@@ -140,9 +169,21 @@ export default function Karyawan({ staf, bagian = [], karyawan = [], kata_sandi_
                     {activeForm.errors.nama && <div className="text-danger small">{activeForm.errors.nama}</div>}
                   </div>
                   <div className="col-md-6">
-                    <label className="form-label small">Username Login Kasir <span className="text-danger">*</span></label>
-                    <input className={`form-control form-control-sm ${activeForm.errors.username ? 'is-invalid' : ''}`} value={activeForm.data.username} onChange={(e) => activeForm.setData('username', e.target.value)} required />
+                    <label className="form-label small">
+                      Username Login Kasir {activeIsKasir && <span className="text-danger">*</span>}
+                    </label>
+                    <input
+                      className={`form-control form-control-sm ${activeForm.errors.username ? 'is-invalid' : ''}`}
+                      value={activeForm.data.username}
+                      onChange={(e) => activeForm.setData('username', e.target.value)}
+                      required={activeIsKasir}
+                      disabled={!activeIsKasir}
+                      placeholder={activeIsKasir ? 'contoh: kasir2' : 'Tidak diperlukan untuk bagian ini'}
+                    />
                     {activeForm.errors.username && <div className="text-danger small">{activeForm.errors.username}</div>}
+                    {!activeIsKasir && (
+                      <div className="form-text small">Bagian non-kasir tidak memerlukan akun login kasir. Username dikosongkan dan akun login dicabut bila sebelumnya ada.</div>
+                    )}
                   </div>
                   <div className="col-md-4">
                     <label className="form-label small">No. HP / Kontak</label>
@@ -175,7 +216,19 @@ export default function Karyawan({ staf, bagian = [], karyawan = [], kata_sandi_
                     <input className="form-control form-control-sm" value={activeForm.data.catatan} onChange={(e) => activeForm.setData('catatan', e.target.value)} placeholder="Mis. kontak darurat, keterangan bagian" />
                   </div>
                   <div className="col-md-4 d-flex align-items-end">
-                    <label className="form-check small mb-2"><input className="form-check-input" type="checkbox" checked={!!activeForm.data.aktif} onChange={(e) => activeForm.setData('aktif', e.target.checked)} /> <span className="form-check-label">Akun aktif</span></label>
+                    <div className="mb-2">
+                      <label className={`form-check small mb-0 ${!activeIsKasir ? 'text-secondary' : ''}`}>
+                        <input
+                          className="form-check-input"
+                          type="checkbox"
+                          checked={!!activeForm.data.aktif}
+                          onChange={(e) => activeForm.setData('aktif', e.target.checked)}
+                          disabled={!activeIsKasir}
+                        />
+                        <span className="form-check-label">{activeIsKasir ? 'Akun login kasir aktif' : 'Akun login kasir (tidak berlaku)'}</span>
+                      </label>
+                      {!activeIsKasir && <div className="form-text small">Bagian non-kasir tidak punya akun login, sehingga status login kasir tidak digunakan.</div>}
+                    </div>
                   </div>
                 </div>
                 <div className="d-flex gap-2 mt-3">
@@ -197,16 +250,24 @@ export default function Karyawan({ staf, bagian = [], karyawan = [], kata_sandi_
                       <tr key={k.key}>
                         <td>
                           <div className="fw-semibold">{k.nama}</div>
-                          <div className="small text-secondary">{[k.kode_karyawan, k.kontak, k.alamat, k.catatan].filter(Boolean).join(' · ') || 'Karyawan Kasir'}</div>
+                          <div className="small text-secondary">{[k.kode_karyawan, k.kontak, k.alamat, k.catatan].filter(Boolean).join(' · ') || (k.username ? 'Karyawan Kasir' : 'Karyawan non-login')}</div>
                         </td>
                         <td>{k.bagian_nama || <span className="text-secondary">-</span>}</td>
                         <td>{k.tanggal_masuk || '-'}</td>
-                        <td><code>{k.username}</code></td>
-                        <td>{k.aktif ? <span className="badge text-bg-success">Aktif</span> : <span className="badge text-bg-secondary">Nonaktif</span>}</td>
+                        <td>{k.username ? <code>{k.username}</code> : <span className="text-secondary">- <span className="badge text-bg-light border ms-1">Non-login</span></span>}</td>
+                        <td>
+                          {k.username
+                            ? (k.aktif ? <span className="badge text-bg-success">Aktif</span> : <span className="badge text-bg-secondary">Nonaktif</span>)
+                            : <span className="badge text-bg-light border text-secondary">Non-login</span>}
+                        </td>
                         <td className="text-end">
                           <div className="d-inline-flex gap-1 flex-wrap justify-content-end">
                             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => startEditKaryawan(k)}>Edit</button>
-                            <button type="button" className={`btn btn-sm ${k.aktif ? 'btn-outline-danger' : 'btn-outline-success'}`} onClick={() => toggleKaryawan(k)}>{k.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                            {k.username ? (
+                              <button type="button" className={`btn btn-sm ${k.aktif ? 'btn-outline-danger' : 'btn-outline-success'}`} onClick={() => toggleKaryawan(k)}>{k.aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                            ) : (
+                              <span className="btn btn-sm btn-outline-secondary disabled" aria-disabled="true">Non-login</span>
+                            )}
                             <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => hapusKaryawan(k)}>Hapus</button>
                           </div>
                         </td>
@@ -215,7 +276,7 @@ export default function Karyawan({ staf, bagian = [], karyawan = [], kata_sandi_
                   </tbody>
                 </table>
               </div>
-              <div className="small text-secondary mt-2">Catatan: menghapus karyawan juga menghapus akun login Kasir terkait. Riwayat persetujuan lama tetap aman karena nama staf disimpan sebagai snapshot.</div>
+              <div className="small text-secondary mt-2">Catatan: akun login kasir hanya berlaku untuk bagian <strong>Kasir</strong> (username wajib, kata sandi awal <code>{kata_sandi_awal}</code>). Bagian non-kasir tidak memiliki akun login; jika dipindahkan dari Kasir, akun loginnya dicabut otomatis. Riwayat persetujuan lama tetap aman karena nama staf disimpan sebagai snapshot.</div>
             </div>
           </div>
         </div>

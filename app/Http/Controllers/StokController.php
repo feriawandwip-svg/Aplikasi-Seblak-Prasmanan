@@ -6,7 +6,9 @@ use App\Models\Kategori;
 use App\Models\Kuah;
 use App\Models\Meja;
 use App\Models\MenuItem;
+use App\Services\MenuKatalog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class StokController extends Controller
@@ -14,20 +16,14 @@ class StokController extends Controller
     public function index(Request $request)
     {
         $staf = $request->attributes->get('staf');
-        $kategori = Kategori::orderBy('urutan')->orderBy('id')->get();
-        $data = $kategori->map(fn ($k) => [
-            'id' => $k->id, 'kode' => $k->kode, 'nama' => $k->nama, 'urutan' => $k->urutan,
-            'items' => MenuItem::where('id_kategori', $k->id)->orderByDesc('aktif')->orderBy('id')
-                ->get(['id', 'id_kategori', 'nama', 'harga_satuan', 'satuan', 'stok', 'foto', 'aktif'])->map(fn ($m) => [
-                    'id' => $m->id, 'id_kategori' => $m->id_kategori, 'nama' => $m->nama, 'harga' => (float) $m->harga_satuan,
-                    'satuan' => $m->satuan ?: 'porsi', 'stok' => $m->stok === null ? null : (int) $m->stok,
-                    'foto' => $m->foto, 'aktif' => (bool) $m->aktif,
-                ])->values(),
-        ])->values();
+        $katalog = new MenuKatalog;
 
         return Inertia::render('Staff/Stok', [
             'staf' => $staf,
-            'kategori' => $data,
+            'kategori' => $katalog->formatUntukStok(),
+            'katalogVersi' => $katalog->versi(),
+            // Props kuah dipertahankan untuk kompatibilitas API lama; blok UI
+            // "Manajemen Kuah" sudah diarsipkan karena /menu memakai 3 tekstur kuah.
             'kuah' => Kuah::orderBy('id')->get(['id', 'nama', 'harga', 'foto', 'aktif'])->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'harga' => (float) $k->harga, 'foto' => $k->foto, 'aktif' => (bool) $k->aktif])->values(),
             'meja' => Meja::orderBy('nomor_meja')->get(['id', 'nomor_meja', 'aktif'])->map(fn ($m) => ['id' => $m->id, 'nomor_meja' => $m->nomor_meja, 'aktif' => (bool) $m->aktif])->values(),
         ]);
@@ -46,13 +42,52 @@ class StokController extends Controller
             'nama' => 'required|string|max:50',
             'urutan' => 'nullable|integer|min:0',
         ]);
+
+        $urutan = array_key_exists('urutan', $data) && $data['urutan'] !== null && $data['urutan'] !== ''
+            ? (int) $data['urutan']
+            : ((int) Kategori::max('urutan') + 1);
+
         Kategori::create([
             'kode' => $data['kode'] ?? null,
             'nama' => $data['nama'],
-            'urutan' => $data['urutan'] ?? 0,
+            'urutan' => $urutan,
+            'aktif' => true,
         ]);
 
         return back()->with('ok', 'Kategori ditambahkan.');
+    }
+
+    /**
+     * Simpan urutan kategori baru (drag-and-drop / tombol panah) dalam satu transaksi.
+     */
+    public function reorderKategori(Request $request)
+    {
+        $this->guard($request);
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer', 'distinct', 'exists:kategori,id'],
+        ]);
+
+        $ids = array_values(array_map('intval', $data['ids']));
+        $existing = Kategori::orderBy('urutan')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        // Pastikan hanya ID kategori yang valid; kategori yang tidak ikut dikirim
+        // (mis. nonaktif/tidak tampil) dipertahankan di urutan akhir relatifnya.
+        $unknown = array_values(array_diff($ids, $existing));
+        if (! empty($unknown)) {
+            return back()->with('error', 'Daftar urutan kategori tidak valid. Muat ulang halaman lalu coba lagi.');
+        }
+
+        $remaining = array_values(array_diff($existing, $ids));
+        $final = array_values(array_merge($ids, $remaining));
+
+        DB::transaction(function () use ($final) {
+            foreach ($final as $index => $id) {
+                Kategori::where('id', $id)->update(['urutan' => $index + 1]);
+            }
+        });
+
+        return back()->with('ok', 'Urutan kategori disimpan.');
     }
 
     public function updateKategori(Request $request, $id)
@@ -121,6 +156,7 @@ class StokController extends Controller
             'harga_satuan' => 'required|numeric|min:0',
             'satuan' => 'nullable|string|max:30',
             'stok' => 'nullable|integer|min:0',
+            'aktif' => 'nullable|boolean',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
         $menu = MenuItem::findOrFail($id);
@@ -137,6 +173,8 @@ class StokController extends Controller
             $stok = $request->filled('stok') ? (int) $request->input('stok') : null;
             $payload['stok'] = $stok;
             $payload['aktif'] = $stok === null || $stok > 0;
+        } elseif ($request->exists('aktif')) {
+            $payload['aktif'] = $request->boolean('aktif');
         }
 
         $menu->update($payload);

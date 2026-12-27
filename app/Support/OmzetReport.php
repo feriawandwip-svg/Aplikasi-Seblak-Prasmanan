@@ -27,12 +27,49 @@ class OmzetReport
     }
 
     /**
+     * Pencarian cepat pada transaksi sah: kode / ID pesanan, nama panggilan,
+     * nomor meja, tipe, metode bayar, dan snapshot nama kasir penyetuju.
+     */
+    public static function saring(Builder $query, string $q): Builder
+    {
+        $q = trim($q);
+        if ($q === '') {
+            return $query;
+        }
+
+        $like = '%'.addcslashes($q, '%_\\').'%';
+
+        return $query->where(function (Builder $w) use ($q, $like) {
+            $w->where('kode', 'like', $like)
+                ->orWhere('nama_pelanggan', 'like', $like)
+                ->orWhere('no_meja', 'like', $like)
+                ->orWhere('tipe', 'like', $like)
+                ->orWhere('metode_bayar', 'like', $like)
+                ->orWhere('approved_by_name', 'like', $like);
+
+            if (ctype_digit($q)) {
+                $w->orWhere('id', (int) $q);
+            }
+        });
+    }
+
+    /**
+     * Query transaksi sah pada satu rentang dengan pencarian opsional.
+     */
+    public static function sahRentang(CarbonInterface $mulai, CarbonInterface $akhir, string $q = ''): Builder
+    {
+        return self::saring(
+            self::sah()->whereBetween('dibuat_pada', [$mulai, $akhir]),
+            $q,
+        );
+    }
+
+    /**
      * @return array{omzet: float, transaksi: int, rata_rata: float}
      */
-    public static function rentang(CarbonInterface $mulai, CarbonInterface $akhir): array
+    public static function rentang(CarbonInterface $mulai, CarbonInterface $akhir, string $q = ''): array
     {
-        $rows = self::sah()
-            ->whereBetween('dibuat_pada', [$mulai, $akhir])
+        $rows = self::sahRentang($mulai, $akhir, $q)
             ->get(['dibuat_pada', 'tot_harga']);
 
         $omzet = (float) $rows->sum('tot_harga');
@@ -48,22 +85,22 @@ class OmzetReport
     /**
      * @return array{tanggal: string, omzet: float, transaksi: int, rata_rata: float}
      */
-    public static function harian(CarbonInterface $tanggal): array
+    public static function harian(CarbonInterface $tanggal, string $q = ''): array
     {
         return [
             'tanggal' => $tanggal->toDateString(),
-            ...self::rentang($tanggal->copy()->startOfDay(), $tanggal->copy()->endOfDay()),
+            ...self::rentang($tanggal->copy()->startOfDay(), $tanggal->copy()->endOfDay(), $q),
         ];
     }
 
     /**
      * @return array{bulan: string, omzet: float, transaksi: int, rata_rata: float}
      */
-    public static function bulanan(CarbonInterface $bulan): array
+    public static function bulanan(CarbonInterface $bulan, string $q = ''): array
     {
         return [
             'bulan' => $bulan->format('Y-m'),
-            ...self::rentang($bulan->copy()->startOfMonth()->startOfDay(), $bulan->copy()->endOfMonth()->endOfDay()),
+            ...self::rentang($bulan->copy()->startOfMonth()->startOfDay(), $bulan->copy()->endOfMonth()->endOfDay(), $q),
         ];
     }
 
@@ -92,15 +129,14 @@ class OmzetReport
      *
      * @return Collection<int, array{tanggal: string, omzet: float, transaksi: int}>
      */
-    public static function rekapHarian(CarbonInterface $bulan): Collection
+    public static function rekapHarian(CarbonInterface $bulan, string $q = ''): Collection
     {
         $mulai = $bulan->copy()->startOfMonth()->startOfDay();
         $akhirBulan = $bulan->copy()->endOfMonth()->endOfDay();
         $akhir = $bulan->isSameMonth(now()) ? now()->copy()->endOfDay() : $akhirBulan;
         $akhir = $akhir->lessThan($mulai) ? $mulai : $akhir;
 
-        $rows = self::sah()
-            ->whereBetween('dibuat_pada', [$mulai, $akhir])
+        $rows = self::sahRentang($mulai, $akhir, $q)
             ->get(['dibuat_pada', 'tot_harga'])
             ->groupBy(fn ($pesanan) => $pesanan->dibuat_pada->toDateString());
 
@@ -124,15 +160,14 @@ class OmzetReport
      *
      * @return Collection<int, array{bulan: string, omzet: float, transaksi: int}>
      */
-    public static function rekapBulanan(int $tahun): Collection
+    public static function rekapBulanan(int $tahun, string $q = ''): Collection
     {
         $tahunSekarang = (int) now()->year;
         $bulanTerakhir = $tahun === $tahunSekarang ? (int) now()->month : 12;
         $mulai = Carbon::create($tahun, 1, 1)->startOfDay();
         $akhir = Carbon::create($tahun, $bulanTerakhir, 1)->endOfMonth()->endOfDay();
 
-        $rows = self::sah()
-            ->whereBetween('dibuat_pada', [$mulai, $akhir])
+        $rows = self::sahRentang($mulai, $akhir, $q)
             ->get(['dibuat_pada', 'tot_harga'])
             ->groupBy(fn ($pesanan) => $pesanan->dibuat_pada->format('Y-m'));
 
@@ -216,11 +251,10 @@ class OmzetReport
      *
      * @return Collection<int, Pesanan>
      */
-    public static function transaksiHarian(CarbonInterface $tanggal, int $limit = 200): Collection
+    public static function transaksiHarian(CarbonInterface $tanggal, int $limit = 200, string $q = ''): Collection
     {
-        return self::sah()
-            ->with(['details', 'kuah', 'racikan.kuah', 'racikan.details'])
-            ->whereBetween('dibuat_pada', [$tanggal->copy()->startOfDay(), $tanggal->copy()->endOfDay()])
+        return self::sahRentang($tanggal->copy()->startOfDay(), $tanggal->copy()->endOfDay(), $q)
+            ->with(['details', 'kuah', 'kasir', 'racikan.kuah', 'racikan.details'])
             ->orderByDesc('dibuat_pada')
             ->orderByDesc('id')
             ->limit($limit)
@@ -232,15 +266,68 @@ class OmzetReport
      *
      * @return Collection<int, Pesanan>
      */
-    public static function transaksiBulanan(CarbonInterface $bulan, int $limit = 500): Collection
+    public static function transaksiBulanan(CarbonInterface $bulan, int $limit = 500, string $q = ''): Collection
     {
-        return self::sah()
-            ->with(['details', 'kuah', 'racikan.kuah', 'racikan.details'])
-            ->whereBetween('dibuat_pada', [$bulan->copy()->startOfMonth()->startOfDay(), $bulan->copy()->endOfMonth()->endOfDay()])
+        return self::sahRentang($bulan->copy()->startOfMonth()->startOfDay(), $bulan->copy()->endOfMonth()->endOfDay(), $q)
+            ->with(['details', 'kuah', 'kasir', 'racikan.kuah', 'racikan.details'])
             ->orderByDesc('dibuat_pada')
             ->orderByDesc('id')
             ->limit($limit)
             ->get();
+    }
+
+    /**
+     * Tren transaksi & pendapatan per jam (00.00 - 23.00) pada satu tanggal.
+     *
+     * @return Collection<int, array{kunci: string, label: string, omzet: float, transaksi: int}>
+     */
+    public static function trenHarian(CarbonInterface $tanggal, string $q = ''): Collection
+    {
+        $rows = self::sahRentang($tanggal->copy()->startOfDay(), $tanggal->copy()->endOfDay(), $q)
+            ->get(['dibuat_pada', 'tot_harga'])
+            ->groupBy(fn ($pesanan) => $pesanan->dibuat_pada->format('H'));
+
+        return collect(range(0, 23))->map(function (int $jam) use ($rows) {
+            $kunci = str_pad((string) $jam, 2, '0', STR_PAD_LEFT);
+            $slot = $rows->get($kunci, collect());
+
+            return [
+                'kunci' => $kunci,
+                'label' => "{$kunci}.00",
+                'omzet' => (float) $slot->sum('tot_harga'),
+                'transaksi' => $slot->count(),
+            ];
+        })->values();
+    }
+
+    /**
+     * Tren transaksi & pendapatan per hari pada satu bulan.
+     * Bulan berjalan dipotong sampai hari ini.
+     *
+     * @return Collection<int, array{kunci: string, label: string, omzet: float, transaksi: int}>
+     */
+    public static function trenBulanan(CarbonInterface $bulan, string $q = ''): Collection
+    {
+        $mulai = $bulan->copy()->startOfMonth()->startOfDay();
+        $akhirBulan = $bulan->copy()->endOfMonth()->endOfDay();
+        $akhir = $bulan->isSameMonth(now()) ? now()->copy()->endOfDay() : $akhirBulan;
+        $akhir = $akhir->lessThan($mulai) ? $mulai : $akhir;
+
+        $rows = self::sahRentang($mulai, $akhir, $q)
+            ->get(['dibuat_pada', 'tot_harga'])
+            ->groupBy(fn ($pesanan) => $pesanan->dibuat_pada->toDateString());
+
+        return collect(range(1, $akhir->day))->map(function (int $hari) use ($bulan, $rows) {
+            $kunci = $bulan->copy()->day($hari)->toDateString();
+            $harian = $rows->get($kunci, collect());
+
+            return [
+                'kunci' => $kunci,
+                'label' => (string) $hari,
+                'omzet' => (float) $harian->sum('tot_harga'),
+                'transaksi' => $harian->count(),
+            ];
+        })->values();
     }
 
     /**

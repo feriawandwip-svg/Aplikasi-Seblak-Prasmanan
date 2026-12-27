@@ -1,11 +1,11 @@
 import { Head, Link } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import AppLayout from '../../Layouts/AppLayout';
-import { jenisSeblakLabel, levelLabel } from '../../labels';
+import ToppingName from '../../Components/ToppingName';
+import { jenisSeblakLabel, levelLabel, modeLabel } from '../../labels';
 
 const CART_KEY = 'seblak_cart';
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
-const mejaTeks = (meja) => (meja ? String(meja).padStart(2, '0') : '-');
 
 /** Ubah isi keranjang (format baru maupun lama) menjadi daftar orang. */
 function bacaOrang(cart, nama) {
@@ -29,7 +29,7 @@ function bacaOrang(cart, nama) {
   }));
 }
 
-export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, levelMap }) {
+export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, menuFlat, levelMap }) {
   const [cart, setCart] = useState(null);
   const [orang, setOrang] = useState([]);
   const [catatan, setCatatan] = useState('');
@@ -40,7 +40,22 @@ export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, leve
     try {
       const c = JSON.parse(localStorage.getItem(CART_KEY) || 'null');
       setCart(c);
-      setOrang(bacaOrang(c, nama));
+      // Samakan nama/harga/porsi dengan katalog terbaru dari /stok dan buang
+      // item yang sudah habis agar konfirmasi pesanan tidak menampilkan data basi.
+      setOrang(bacaOrang(c, nama).map((p) => {
+        const items = {};
+        Object.entries(p.items || {}).forEach(([id, it]) => {
+          const baru = menuFlat?.[id];
+          if (!baru || baru.habis) return;
+          items[id] = {
+            ...it,
+            nama: baru.nama,
+            harga: Number(baru.harga),
+            satuan: baru.satuan,
+          };
+        });
+        return { ...p, items };
+      }));
       if (c?.editCatatan) setCatatan(c.editCatatan);
     } catch {
       setCart(null);
@@ -119,8 +134,8 @@ export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, leve
   const labelPesanan = lockedTipe === 'takeaway'
     ? 'Bawa Pulang (QR Kasir)'
     : lockedTipe === 'dine-in'
-      ? `Makan di Tempat • Meja ${mejaTeks(meja)} (QR Meja)`
-      : (tipe === 'takeaway' ? 'Bawa Pulang' : (meja ? `Makan di Tempat • Meja ${mejaTeks(meja)}` : 'Scan QR Meja'));
+      ? `Makan di Tempat • ${modeLabel(tipe, meja, true)} (QR Meja)`
+      : (tipe === 'takeaway' ? 'Bawa Pulang' : (meja ? `Makan di Tempat • ${modeLabel(tipe, meja, Boolean(qr))}` : 'Scan QR Meja'));
 
   return (
     <AppLayout>
@@ -158,7 +173,7 @@ export default function Checkout({ nama, panggilan, lockedTipe, tipe, meja, leve
                     {Object.values(p.items || {}).map((it) => (
                       <li key={it.id} className="list-group-item d-flex justify-content-between px-0">
                         <span>
-                          {it.nama} <small className="text-secondary">× {it.qty}</small>
+                          <ToppingName nama={it.nama} /> <small className="text-secondary">× {it.qty}</small>
                           {it.catatan && <div className="small text-brand"><i className="bi bi-chat-left-text me-1"></i>{it.catatan}</div>}
                         </span>
                         <strong>{rp(it.harga * it.qty)}</strong>

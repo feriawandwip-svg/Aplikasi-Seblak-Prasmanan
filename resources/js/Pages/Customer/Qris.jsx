@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+﻿import { Head, router } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import AppLayout from '../../Layouts/AppLayout';
 import { labelMetodeBayar, labelStatusPembayaran, labelStatusPesanan, labelTipePesanan } from '../../labels';
@@ -151,7 +151,7 @@ export default function Qris({ pesanan, qrisAktif = null, statusUrl, cancelUrl, 
               <div>
                 <div className="small text-secondary">Kode Pesanan</div>
                 <div className="fs-4 fw-bold text-brand">{pesanan.kode}</div>
-                <div className="small text-secondary mt-1">Nama panggilan: {pesanan.nama_pelanggan} • {labelTipePesanan(pesanan)} • {pesanan.jumlah_orang || 1} orang</div>
+                <div className="small text-secondary mt-1">Nama panggilan: {pesanan.nama_pelanggan} â€¢ {labelTipePesanan(pesanan)} â€¢ {pesanan.jumlah_orang || 1} orang</div>
               </div>
               <div className="text-md-end">
                 <div className="small text-secondary">Total Tagihan</div>
@@ -187,9 +187,6 @@ export default function Qris({ pesanan, qrisAktif = null, statusUrl, cancelUrl, 
                     <button type="button" className="btn btn-sm btn-outline-brand" onClick={() => setZoom(true)}>
                       <i className="bi bi-zoom-in me-1" aria-hidden="true"></i>Perbesar Gambar
                     </button>
-                    <a className="btn btn-sm btn-outline-secondary" href={qrisAktif.foto} download={`qris-${qrisAktif.merchant_label || 'kasir'}-${pesanan.kode}`}>
-                      <i className="bi bi-download me-1" aria-hidden="true"></i>Unduh Gambar
-                    </a>
                   </div>
                 </div>
               </div>
@@ -211,7 +208,7 @@ export default function Qris({ pesanan, qrisAktif = null, statusUrl, cancelUrl, 
           </div>
 
           <div className="small text-secondary mb-3">
-            Status pesanan: <strong>{labelStatusPesanan(statusPesanan)}</strong> • Terakhir diperbarui: {fmt(updatedAt)}
+            Status pesanan: <strong>{labelStatusPesanan(statusPesanan)}</strong> â€¢ Terakhir diperbarui: {fmt(updatedAt)}
             {waiting && <span className="ms-1">(otomatis memeriksa setiap 4 detik)</span>}
           </div>
 
@@ -266,3 +263,4 @@ export default function Qris({ pesanan, qrisAktif = null, statusUrl, cancelUrl, 
     </AppLayout>
   );
 }
+

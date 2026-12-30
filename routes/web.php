@@ -1,7 +1,8 @@
-<?php
+﻿<?php
 
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\KasirController;
+use App\Http\Controllers\MasterMenuController;
 use App\Http\Controllers\MenuTerlarisController;
 use App\Http\Controllers\OmzetController;
 use App\Http\Controllers\OwnerHistoryController;
@@ -64,11 +65,21 @@ Route::middleware('staff.auth')->group(function () {
 
             Route::post('/stok/menu', [StokController::class, 'storeMenu'])->name('stok.menu.store');
             Route::put('/stok/menu/{id}', [StokController::class, 'updateMenu'])->name('stok.menu.update');
+            Route::delete('/stok/menu/{id}/foto', [StokController::class, 'destroyMenuFoto'])->name('stok.menu.foto.destroy');
             Route::delete('/stok/menu/{id}', [StokController::class, 'destroyMenu'])->name('stok.menu.destroy');
 
             Route::post('/stok/kuah', [StokController::class, 'storeKuah'])->name('stok.kuah.store');
             Route::put('/stok/kuah/{id}', [StokController::class, 'updateKuah'])->name('stok.kuah.update');
             Route::delete('/stok/kuah/{id}', [StokController::class, 'destroyKuah'])->name('stok.kuah.destroy');
+            Route::post('/stok/jenis-kuah', [MasterMenuController::class, 'storeJenisKuah'])->name('stok.jenis-kuah.store');
+            Route::put('/stok/jenis-kuah/{id}', [MasterMenuController::class, 'updateJenisKuah'])->name('stok.jenis-kuah.update');
+            Route::post('/stok/jenis-kuah/{id}/toggle', [MasterMenuController::class, 'toggleJenisKuah'])->name('stok.jenis-kuah.toggle');
+            Route::delete('/stok/jenis-kuah/{id}', [MasterMenuController::class, 'destroyJenisKuah'])->name('stok.jenis-kuah.destroy');
+
+            Route::post('/stok/level-pedas', [MasterMenuController::class, 'storeLevelPedas'])->name('stok.level-pedas.store');
+            Route::put('/stok/level-pedas/{level}', [MasterMenuController::class, 'updateLevelPedas'])->name('stok.level-pedas.update');
+            Route::post('/stok/level-pedas/{level}/toggle', [MasterMenuController::class, 'toggleLevelPedas'])->name('stok.level-pedas.toggle');
+            Route::delete('/stok/level-pedas/{level}', [MasterMenuController::class, 'destroyLevelPedas'])->name('stok.level-pedas.destroy');
 
             Route::post('/stok/meja', [StokController::class, 'storeMeja'])->name('stok.meja.store');
             Route::put('/stok/meja/{id}', [StokController::class, 'updateMeja'])->name('stok.meja.update');
@@ -78,6 +89,7 @@ Route::middleware('staff.auth')->group(function () {
             Route::post('/qr/meja', [QrController::class, 'store'])->name('qr.meja.store');
             Route::post('/qr/meja/generate', [QrController::class, 'generate'])->name('qr.meja.generate');
             Route::put('/qr/meja/{id}', [QrController::class, 'update'])->name('qr.meja.update');
+            Route::post('/qr/meja/{id}/toggle', [QrController::class, 'toggle'])->name('qr.meja.toggle');
             Route::delete('/qr/meja/{id}', [QrController::class, 'destroy'])->name('qr.meja.destroy');
         });
     });
@@ -105,3 +117,5 @@ Route::middleware('staff.auth')->group(function () {
         });
     });
 });
+
+

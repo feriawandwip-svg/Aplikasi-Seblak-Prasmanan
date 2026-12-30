@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Meja;
 use App\Support\StaffAccess;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class QrController extends Controller
@@ -76,11 +78,32 @@ class QrController extends Controller
     {
         $this->guard($request);
         $m = Meja::findOrFail($id);
-        $data = $request->validate(['nomor_meja' => 'required|integer|min:1|unique:meja,nomor_meja,'.$m->id]);
+        $data = $request->validate([
+            'nomor_meja' => 'required|integer|min:1|unique:meja,nomor_meja,'.$m->id,
+            'aktif' => ['nullable', 'boolean'],
+        ]);
         $lama = $m->nomor_meja;
-        $m->update(['nomor_meja' => $data['nomor_meja']]);
+        $perubahan = ['nomor_meja' => (int) $data['nomor_meja']];
+        if (array_key_exists('aktif', $data) && $data['aktif'] !== null) {
+            $perubahan['aktif'] = (bool) $data['aktif'];
+        }
+        $m->update($perubahan);
 
-        return back()->with('ok', 'Meja '.$lama.' diperbarui menjadi Meja '.$m->nomor_meja.'. QR ikut diperbarui.');
+        $pesan = 'Meja '.$lama.' diperbarui menjadi Meja '.$perubahan['nomor_meja'].'. QR ikut diperbarui.';
+        if (array_key_exists('aktif', $perubahan)) {
+            $pesan .= ' Status: '.($perubahan['aktif'] ? 'Aktif' : 'Nonaktif').'.';
+        }
+
+        return back()->with('ok', $pesan);
+    }
+
+    public function toggle(Request $request, $id)
+    {
+        $this->guard($request);
+        $m = Meja::findOrFail($id);
+        $m->update(['aktif' => ! $m->aktif]);
+
+        return back()->with('ok', 'Meja '.$m->nomor_meja.' '.($m->aktif ? 'diaktifkan' : 'dinonaktifkan').'.');
     }
 
     public function destroy(Request $request, $id)
@@ -88,6 +111,15 @@ class QrController extends Controller
         $this->guard($request);
         $m = Meja::findOrFail($id);
         $nomor = $m->nomor_meja;
+
+        // Lindungi riwayat transaksi & pelanggan yang masih merujuk meja ini:
+        // nonaktifkan saja bila sudah dipakai.
+        $dipakai = DB::table('pesanan')->where('no_meja', $nomor)->exists()
+            || (Schema::hasColumn('pelanggan', 'id_meja') && DB::table('pelanggan')->where('id_meja', $m->id)->exists());
+        if ($dipakai) {
+            return back()->with('error', 'Meja '.$nomor.' sudah terkait transaksi/pelanggan dan tidak dapat dihapus. Nonaktifkan saja agar riwayat tetap aman.');
+        }
+
         $m->delete();
 
         return back()->with('ok', 'Meja '.$nomor.' dan QR-nya dihapus.');

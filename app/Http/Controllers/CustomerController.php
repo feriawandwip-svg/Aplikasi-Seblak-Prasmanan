@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreOrderRequest;
+use App\Models\JenisKuah;
 use App\Models\Kuah;
 use App\Models\LevelPedas;
 use App\Models\Meja;
@@ -18,6 +19,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -174,7 +176,8 @@ class CustomerController extends Controller
         $menuByKategori = $katalog->formatUntukPelanggan();
         $menuFlat = $katalog->formatMenuFlat($menuByKategori);
         $kuah = Kuah::where('aktif', 1)->orderBy('id')->get(['id', 'nama', 'harga']);
-        $levels = LevelPedas::orderBy('level')->get(['level', 'nama_level', 'surcharge']);
+        $levels = $this->levelPedasAktif();
+        $jenisKuah = $this->jenisKuahAktif();
 
         [$editData, $editInvalid] = $this->muatEditData($request);
         $orang = $this->namaOrang();
@@ -195,8 +198,10 @@ class CustomerController extends Controller
             'katalogVersi' => $katalog->versi(),
             'kuahList' => $kuah->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'harga' => (float) $k->harga])->values(),
             'menuFlat' => $menuFlat,
-            'levelMap' => $levels->mapWithKeys(fn ($l) => [$l->level => (float) $l->surcharge]),
-            'levelNamaMap' => $levels->mapWithKeys(fn ($l) => [$l->level => $l->nama_level]),
+            'jenisKuahList' => $jenisKuah,
+            'levelList' => $levels,
+            'levelMap' => collect($levels)->mapWithKeys(fn ($l) => [$l['level'] => $l['surcharge']]),
+            'levelNamaMap' => collect($levels)->mapWithKeys(fn ($l) => [$l['level'] => $l['nama_level']]),
             'editData' => $editData,
             'editInvalid' => $editInvalid,
         ]);
@@ -209,6 +214,8 @@ class CustomerController extends Controller
         $katalog = new MenuKatalog;
         $menuByKategori = $katalog->formatUntukPelanggan();
 
+        $levels = $this->levelPedasAktif();
+
         return Inertia::render('Customer/Checkout', [
             'nama' => session('sbl_nama'),
             'panggilan' => session('sbl_panggilan') ?: session('sbl_nama'),
@@ -219,7 +226,9 @@ class CustomerController extends Controller
             'meja' => $this->mejaEfektif(),
             'menuFlat' => $katalog->formatMenuFlat($menuByKategori),
             'katalogVersi' => $katalog->versi(),
-            'levelMap' => LevelPedas::pluck('surcharge', 'level'),
+            'jenisKuahList' => $this->jenisKuahAktif(),
+            'levelList' => $levels,
+            'levelMap' => collect($levels)->mapWithKeys(fn ($l) => [(string) $l['level'] => $l['surcharge']]),
             'kuahList' => Kuah::where('aktif', 1)->orderBy('id')->get(['id', 'nama', 'harga'])
                 ->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'harga' => (float) $k->harga])
                 ->values(),
@@ -289,9 +298,10 @@ class CustomerController extends Controller
                     $agregat = [
                         'subtotal' => round(collect($racikan)->sum('harga_subtotal'), 2),
                         'kuah' => round(collect($racikan)->sum('harga_kuah'), 2),
+                        'jenis_kuah' => round(collect($racikan)->sum('harga_jenis_kuah'), 2),
                         'surcharge' => round(collect($racikan)->sum('surcharge_level'), 2),
                     ];
-                    $agregat['total'] = round($agregat['subtotal'] + $agregat['kuah'] + $agregat['surcharge'], 2);
+                    $agregat['total'] = round($agregat['subtotal'] + $agregat['kuah'] + $agregat['jenis_kuah'] + $agregat['surcharge'], 2);
 
                     $this->terapkanPotonganStok($stok);
 
@@ -533,7 +543,35 @@ class CustomerController extends Controller
                 }
             }
 
-            $surcharge = (float) (LevelPedas::where('level', $p['level'])->value('surcharge') ?? 0);
+            $levelRow = LevelPedas::where('level', $p['level'])->first();
+            if (! $levelRow) {
+                return response()->json(['ok' => false, 'message' => 'Level pedas tidak valid.'], 422)->throwResponse();
+            }
+            if (Schema::hasColumn('level_pedas', 'aktif') && ! (bool) $levelRow->aktif) {
+                return response()->json(['ok' => false, 'message' => 'Level pedas tidak tersedia.'], 422)->throwResponse();
+            }
+            $surcharge = (float) ($levelRow->surcharge ?? 0);
+
+            $jenisKode = isset($p['jenis_seblak']) && trim((string)$p['jenis_seblak']) !== '' ? trim((string)$p['jenis_seblak']) : 'kuah';
+            $hargaJenisKuah = 0.0;
+            if (Schema::hasTable('jenis_kuah')) {
+                $jenisRow = JenisKuah::where('kode', $jenisKode)->first();
+                if (! $jenisRow) {
+                    // fallback kompatibilitas: izinkan kode lama yang dikenal
+                    if (! in_array($jenisKode, ['nyemek','kuah','kuah_banyak'], true)) {
+                        return response()->json(['ok' => false, 'message' => 'Jenis seblak/kuah tidak valid.'], 422)->throwResponse();
+                    }
+                } else {
+                    if (! (bool) $jenisRow->aktif) {
+                        return response()->json(['ok' => false, 'message' => 'Jenis seblak/kuah tidak tersedia.'], 422)->throwResponse();
+                    }
+                    $hargaJenisKuah = (float) ($jenisRow->harga_tambahan ?? 0);
+                }
+            } else {
+                if (! in_array($jenisKode, ['nyemek','kuah','kuah_banyak'], true)) {
+                    return response()->json(['ok' => false, 'message' => 'Jenis seblak/kuah tidak valid.'], 422)->throwResponse();
+                }
+            }
             $detail = [];
             foreach ($p['items'] as $row) {
                 $item = $menu->get((int) $row['id']);
@@ -558,17 +596,18 @@ class CustomerController extends Controller
 
             $subtotal = round(collect($detail)->sum('subtotal'), 2);
             $hargaKuah = $kuah ? (float) $kuah->harga : 0.0;
-            $totalOrang = round($subtotal + $hargaKuah + $surcharge, 2);
+            $totalOrang = round($subtotal + $hargaKuah + $hargaJenisKuah + $surcharge, 2);
 
             $racikan[] = [
                 'nama_orang' => $nama,
                 'urutan' => $index + 1,
                 'id_kuah' => $kuah?->id,
                 'level' => (int) $p['level'],
-                'jenis_seblak' => $p['jenis_seblak'] ?? null,
+                'jenis_seblak' => $jenisKode,
                 'catatan' => trim((string) ($p['catatan'] ?? '')) ?: null,
                 'harga_subtotal' => $subtotal,
                 'harga_kuah' => $hargaKuah,
+                'harga_jenis_kuah' => $hargaJenisKuah,
                 'surcharge_level' => $surcharge,
                 'tot_harga' => $totalOrang,
                 'details' => $detail,
@@ -603,6 +642,7 @@ class CustomerController extends Controller
             'rasa' => null,
             'harga_subtotal' => $agregat['subtotal'],
             'harga_kuah' => $agregat['kuah'],
+            'harga_jenis_kuah' => $agregat['jenis_kuah'] ?? 0,
             'surcharge_level' => $agregat['surcharge'],
             'tot_harga' => $agregat['total'],
             'catatan' => $catatan,
@@ -651,6 +691,7 @@ class CustomerController extends Controller
             'jenis_seblak' => $pertama['jenis_seblak'],
             'harga_subtotal' => $agregat['subtotal'],
             'harga_kuah' => $agregat['kuah'],
+            'harga_jenis_kuah' => $agregat['jenis_kuah'] ?? 0,
             'surcharge_level' => $agregat['surcharge'],
             'tot_harga' => $agregat['total'],
             'status_pembayaran' => 'pending', 'status_pesanan' => 'baru',
@@ -1044,8 +1085,67 @@ class CustomerController extends Controller
      *
      * @return array{id: int, merchant_label: string, foto: ?string, catatan: ?string, diperbarui_pada: ?string}|null
      */
+
+    /**
+     * Daftar jenis seblak/kuah aktif untuk menu/checkout. Fallback aman ke 3 jenis bawaan.
+     * @return array<int, array<string,mixed>>
+     */
+    private function jenisKuahAktif(): array
+    {
+        $defaults = [
+            ['id'=>null,'kode'=>'nyemek','nama'=>'Nyemek','harga_tambahan'=>0.0,'urutan'=>1,'aktif'=>true,'deskripsi_singkat'=>'Kuah kental, bumbu meresap'],
+            ['id'=>null,'kode'=>'kuah','nama'=>'Kuah Biasa','harga_tambahan'=>0.0,'urutan'=>2,'aktif'=>true,'deskripsi_singkat'=>'Kuah pas, hangat nikmat'],
+            ['id'=>null,'kode'=>'kuah_banyak','nama'=>'Kuah Banyak','harga_tambahan'=>0.0,'urutan'=>3,'aktif'=>true,'deskripsi_singkat'=>'Kuah melimpah'],
+        ];
+        if (!Schema::hasTable('jenis_kuah')) return $defaults;
+        $rows = JenisKuah::where('aktif', true)->orderBy('urutan')->orderBy('id')->get(['id','kode','nama','harga_tambahan','urutan','aktif','deskripsi_singkat']);
+        if ($rows->isEmpty()) {
+            // jika belum ada data aktif, pakai default agar menu/checkout tetap bisa dipakai
+            return $defaults;
+        }
+        return $rows->map(fn($r)=>[
+            'id'=>$r->id,'kode'=>$r->kode,'nama'=>$r->nama,'harga_tambahan'=>(float)$r->harga_tambahan,
+            'urutan'=>(int)$r->urutan,'aktif'=>(bool)$r->aktif,'deskripsi_singkat'=>$r->deskripsi_singkat,
+        ])->values()->all();
+    }
+
+    /**
+     * Daftar level pedas aktif untuk menu/checkout. Fallback aman ke 6 level
+     * bawaan bila tabel/data belum terisi, tanpa mengubah data master.
+     * @return array<int, array<string,mixed>>
+     */
+    private function levelPedasAktif(): array
+    {
+        $defaults = [
+            ['level' => 0, 'nama_level' => 'Lvl 0 - Adem Ayem', 'surcharge' => 0.0],
+            ['level' => 1, 'nama_level' => 'Lvl 1 - Hangat', 'surcharge' => 0.0],
+            ['level' => 2, 'nama_level' => 'Lvl 2 - Hangat Manja', 'surcharge' => 0.0],
+            ['level' => 3, 'nama_level' => 'Lvl 3 - Pedas Galak', 'surcharge' => 0.0],
+            ['level' => 4, 'nama_level' => 'Lvl 4 - Bencana', 'surcharge' => 0.0],
+            ['level' => 5, 'nama_level' => 'Lvl 5 - Pedas Kiamat', 'surcharge' => 0.0],
+        ];
+        if (! Schema::hasTable('level_pedas')) return $defaults;
+
+        $q = LevelPedas::query();
+        if (Schema::hasColumn('level_pedas', 'aktif')) $q->where('aktif', 1);
+        if (Schema::hasColumn('level_pedas', 'urutan')) $q->orderBy('urutan');
+        $rows = $q->orderBy('level')->get(['level', 'nama_level', 'surcharge']);
+        if ($rows->isEmpty()) {
+            return $defaults;
+        }
+
+        return $rows->map(fn ($l) => [
+            'level' => (int) $l->level,
+            'nama_level' => $l->nama_level,
+            'surcharge' => (float) $l->surcharge,
+        ])->values()->all();
+    }
+
     private function qrisAktif(): ?array
     {
+        if (! Schema::hasTable('qris_kasir')) {
+            return null;
+        }
         $q = QrisKasir::query()->where('aktif', true)->orderByDesc('diperbarui_pada')->orderByDesc('id')->first();
         if (! $q) {
             return null;

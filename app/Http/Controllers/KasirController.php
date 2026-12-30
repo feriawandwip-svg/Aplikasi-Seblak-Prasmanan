@@ -64,15 +64,78 @@ class KasirController extends Controller
     {
         $staf = StaffAccess::authorize($request, ['kasir', 'admin'], 'kasir.lunas');
 
+        $data = $request->validate([
+            'jumlah_bayar' => ['nullable', 'numeric', 'min:0'],
+            'kembalian' => ['nullable', 'numeric', 'min:0'],
+            'payments' => ['nullable', 'array'],
+            'payments.*.racikan_id' => ['nullable', 'integer'],
+            'payments.*.jumlah_bayar' => ['required_with:payments', 'numeric', 'min:0'],
+        ]);
+
         $approvedAt = now();
         $snapshot = $this->snapshotStaf($staf);
-        $confirmed = DB::transaction(function () use ($id, $snapshot, $approvedAt) {
-            $p = Pesanan::lockForUpdate()->findOrFail($id);
+        $confirmed = DB::transaction(function () use ($id, $snapshot, $approvedAt, $data) {
+            $p = Pesanan::with('racikan')->lockForUpdate()->findOrFail($id);
             if ($p->status_pembayaran !== 'pending') {
                 Telemetry::record('kasir.approve_conflict', ['reason' => 'already_processed']);
 
                 return false;
             }
+
+            $total = (float) $p->tot_harga;
+            $isQris = $p->metode_bayar === 'qris';
+            $payments = $data['payments'] ?? null;
+            $jumlahBayar = null;
+            $kembalian = null;
+
+            if (is_array($payments) && count($payments) > 0) {
+                $racikan = $p->racikan()->lockForUpdate()->orderBy('urutan')->orderBy('id')->get();
+                $byId = $racikan->keyBy('id');
+                $sumBayar = 0.0;
+                $sumKembalian = 0.0;
+                $seen = [];
+                foreach (array_values($payments) as $idx => $pay) {
+                    $r = null;
+                    $rid = $pay['racikan_id'] ?? null;
+                    if ($rid !== null && $byId->has((int) $rid)) {
+                        $r = $byId->get((int) $rid);
+                    } elseif ($racikan->has($idx)) {
+                        $r = $racikan[$idx];
+                    }
+                    if (! $r || isset($seen[$r->id])) {
+                        continue;
+                    }
+                    $seen[$r->id] = true;
+                    $tagihan = (float) $r->tot_harga;
+                    $bayar = (float) ($pay['jumlah_bayar'] ?? 0);
+                    if (! $isQris && $bayar < $tagihan) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['jumlah_bayar' => 'Jumlah bayar untuk '.$r->nama_orang.' kurang dari tagihan.']);
+                    }
+                    $kemb = $isQris ? max(0, $bayar - $tagihan) : round($bayar - $tagihan, 2);
+                    $r->update(['jumlah_bayar' => round($bayar, 2), 'kembalian' => round($kemb, 2)]);
+                    $sumBayar += $bayar;
+                    $sumKembalian += $kemb;
+                }
+                // fallback untuk racikan yang tidak ikut terkirim: anggap lunas pas (aman untuk data lama)
+                foreach ($racikan as $r) {
+                    if (! isset($seen[$r->id])) {
+                        $r->update(['jumlah_bayar' => $r->jumlah_bayar ?? (float) $r->tot_harga, 'kembalian' => $r->kembalian ?? 0]);
+                        $sumBayar += (float) ($r->jumlah_bayar ?? $r->tot_harga);
+                        $sumKembalian += (float) ($r->kembalian ?? 0);
+                    }
+                }
+                $jumlahBayar = round($sumBayar, 2);
+                $kembalian = round($isQris ? max(0, $sumBayar - $total) : ($sumBayar - $total), 2);
+            } else {
+                $jumlahBayar = array_key_exists('jumlah_bayar', $data) && $data['jumlah_bayar'] !== null ? round((float) $data['jumlah_bayar'], 2) : null;
+                if (! $isQris && $jumlahBayar !== null && $jumlahBayar < $total) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['jumlah_bayar' => 'Jumlah bayar kurang dari total tagihan.']);
+                }
+                if ($jumlahBayar !== null) {
+                    $kembalian = round($isQris ? max(0, $jumlahBayar - $total) : ($jumlahBayar - $total), 2);
+                }
+            }
+
             $p->update([
                 'status_pembayaran' => 'lunas',
                 'status_pesanan' => 'disetujui_kasir',
@@ -85,6 +148,8 @@ class KasirController extends Controller
                 'approved_at' => $approvedAt,
                 'diperbarui_pada' => $approvedAt,
                 'qris_dikonfirmasi_pada' => $p->metode_bayar === 'qris' ? $approvedAt : $p->qris_dikonfirmasi_pada,
+                'jumlah_bayar' => $jumlahBayar,
+                'kembalian' => $kembalian,
             ]);
             PesananLog::create(['id_pesanan' => $p->id, 'status_pembayaran' => 'lunas', 'status_pesanan' => 'disetujui_kasir', 'keterangan' => 'Kasir konfirmasi lunas & setujui', 'dibuat_pada' => $approvedAt]);
 

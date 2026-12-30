@@ -75,8 +75,8 @@ function printStruk(o, opts = {}) {
   const renderPerson = (r, i, showPay) => {
     const total = Number(r.tot_harga) || 0;
     const diterima = Number((uang.perOrang || {})[i]);
-    const punyaBayar = showPay && Number.isFinite(diterima) && diterima >= 0;
-    const kembalian = punyaBayar ? Math.max(0, diterima - total) : null;
+    const punyaBayar = Number.isFinite(diterima) && diterima >= 0;
+    const kembalian = punyaBayar ? Math.max(0, diterima - total) : (r.kembalian !== null && r.kembalian !== undefined ? Number(r.kembalian) : null);
     return `
     <div class="person">
       <div class="person-head"><strong>${i + 1}. ${esc(r.nama_orang || '-')}</strong><span>${rp(total)}</span></div>
@@ -96,9 +96,9 @@ function printStruk(o, opts = {}) {
   };
 
   const totalGabungan = Number(o.tot_harga) || 0;
-  const diterimaGabungan = Number(uang.gabungan);
+  const diterimaGabungan = Number.isFinite(Number(uang.gabungan)) ? Number(uang.gabungan) : (o.jumlah_bayar !== null && o.jumlah_bayar !== undefined ? Number(o.jumlah_bayar) : NaN);
   const punyaBayarGabungan = Number.isFinite(diterimaGabungan) && diterimaGabungan >= 0;
-  const kembalianGabungan = punyaBayarGabungan ? Math.max(0, diterimaGabungan - totalGabungan) : null;
+  const kembalianGabungan = punyaBayarGabungan ? (o.kembalian !== null && o.kembalian !== undefined && !Number.isFinite(Number(uang.gabungan)) ? Number(o.kembalian) : Math.max(0, diterimaGabungan - totalGabungan)) : null;
 
   const header = `
     <h2>Seblak Prasmanan</h2><div class="muted">Struk Pembayaran ${mode === 'per_orang' ? '(Terpisah Per Orang)' : '(Gabungan 1 Meja)'}</div><hr/>
@@ -117,7 +117,7 @@ function printStruk(o, opts = {}) {
       <tr><td>Subtotal semua item</td><td style="text-align:right">${rp(o.harga_subtotal)}</td></tr>
       ${Number(o.surcharge_level) > 0 ? `<tr><td>Biaya Tambahan Level</td><td style="text-align:right">${rp(o.surcharge_level)}</td></tr>` : ''}
       <tr class="tot"><td>Total Keseluruhan</td><td style="text-align:right">${rp(totalGabungan)}</td></tr>
-      ${punyaBayarGabungan ? `<tr><td>Uang Diterima (Tunai)</td><td style="text-align:right">${rp(diterimaGabungan)}</td></tr><tr class="tot"><td>Kembalian</td><td style="text-align:right">${rp(kembalianGabungan)}</td></tr>` : ''}
+      ${punyaBayarGabungan ? `<tr><td>Jumlah Bayar</td><td style="text-align:right">${rp(diterimaGabungan)}</td></tr><tr class="tot"><td>Kembalian</td><td style="text-align:right">${rp(kembalianGabungan)}</td></tr>` : ''}
     </table>
     ${o.catatan ? `<div style="font-size:12px">Catatan: ${esc(o.catatan)}</div>` : ''}
     <div class="center">Terima kasih!</div>`;
@@ -303,6 +303,136 @@ function OrderDetailModal({ order, onClose, readOnly, busy, onAction, onReceipt 
   );
 }
 
+function ConfirmPaidModal({ order, busy, onClose, onSubmit }) {
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = previous; window.removeEventListener('keydown', onKey); };
+  }, [onClose]);
+
+  const o = order;
+  const daftar = racikanDari(o);
+  const total = Number(o.tot_harga) || 0;
+  const isTunai = (o.metode_bayar || 'tunai') === 'tunai';
+  const isQris = o.metode_bayar === 'qris';
+  const canSplit = daftar.length > 1;
+  const [mode, setMode] = useState('gabungan');
+  const [uang, setUang] = useState(String(Math.round(total)));
+  const [uangPerOrang, setUangPerOrang] = useState(() => daftar.map((r) => String(Math.round(Number(r.tot_harga) || 0))));
+  const [err, setErr] = useState('');
+
+  const bayar = uang === '' ? NaN : Number(uang);
+  const kembalian = Number.isFinite(bayar) ? bayar - total : null;
+  const setNominal = (n) => setUang(String(n));
+
+  const submit = () => {
+    setErr('');
+    const payload = {};
+    if (isTunai) {
+      if (mode === 'per_orang' && canSplit) {
+        const payments = [];
+        for (let i = 0; i < daftar.length; i += 1) {
+          const tagihan = Number(daftar[i].tot_harga) || 0;
+          const diterima = uangPerOrang[i] === '' ? NaN : Number(uangPerOrang[i]);
+          if (!Number.isFinite(diterima)) { setErr(`Masukkan jumlah bayar untuk ${daftar[i].nama_orang || `Orang ${i + 1}`}.`); return; }
+          if (diterima < tagihan) { setErr(`Jumlah bayar ${daftar[i].nama_orang || `Orang ${i + 1}`} kurang dari tagihan.`); return; }
+          payments.push({ racikan_id: daftar[i].id, jumlah_bayar: diterima });
+        }
+        payload.payments = payments;
+        payload.jumlah_bayar = payments.reduce((s, p) => s + Number(p.jumlah_bayar || 0), 0);
+      } else {
+        if (!Number.isFinite(bayar)) { setErr('Masukkan jumlah bayar pembeli.'); return; }
+        if (bayar < total) { setErr('Jumlah bayar kurang dari total tagihan.'); return; }
+        payload.jumlah_bayar = bayar;
+        payload.kembalian = Math.round((bayar - total) * 100) / 100;
+      }
+    } else if (isQris) {
+      // QRIS: nominal bayar opsional; jika diisi tidak boleh negatif secara logika kembalian ditangani server.
+      if (uang !== '' && Number.isFinite(bayar) && bayar >= 0) payload.jumlah_bayar = bayar;
+    }
+    onSubmit(payload);
+  };
+
+  const quick = [total, 20000, 50000, 100000].filter((v, i, a) => v >= total && a.findIndex((x) => Math.round(x) === Math.round(v)) === i).slice(0, 4);
+
+  return (
+    <div className="kasir-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="kasir-modal" role="dialog" aria-modal="true" aria-labelledby="kasir-confirm-title">
+        <div className="kasir-modal-head">
+          <div>
+            <span className="kasir-modal-eyebrow"><i className="bi bi-check2-circle" aria-hidden="true"></i> Konfirmasi Pembayaran</span>
+            <h3 id="kasir-confirm-title" className="mb-0">{o.kode}</h3>
+            <div className="kasir-modal-sub"><span>Total tagihan: <strong className="text-brand">{rp(total)}</strong></span><span>Metode: <strong>{labelMetodeBayar(o.metode_bayar)}</strong></span></div>
+          </div>
+          <button type="button" className="kasir-modal-close" aria-label="Tutup" onClick={onClose}><i className="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
+        <div className="kasir-modal-body">
+          {isQris && <div className="alert alert-info py-2 small">Pesanan QRIS: pastikan dana sudah masuk. Nominal bayar opsional, kembalian tidak diberlakukan.</div>}
+          {isTunai && canSplit && (
+            <div className="mb-3">
+              <label className="form-label small fw-semibold mb-1">Mode Konfirmasi Tunai</label>
+              <div className="d-flex gap-2 flex-wrap">
+                <label className={`btn btn-sm ${mode === 'gabungan' ? 'btn-brand' : 'btn-outline-secondary'}`}>
+                  <input type="radio" className="d-none" checked={mode === 'gabungan'} onChange={() => setMode('gabungan')} /> Gabungan
+                </label>
+                <label className={`btn btn-sm ${mode === 'per_orang' ? 'btn-brand' : 'btn-outline-secondary'}`}>
+                  <input type="radio" className="d-none" checked={mode === 'per_orang'} onChange={() => setMode('per_orang')} /> Per Orang
+                </label>
+              </div>
+            </div>
+          )}
+
+          {isTunai && mode === 'per_orang' && canSplit ? (
+            <div className="d-grid gap-2">
+              {daftar.map((r, i) => {
+                const tagihan = Number(r.tot_harga) || 0;
+                const diterima = uangPerOrang[i] === '' ? NaN : Number(uangPerOrang[i]);
+                const kembali = Number.isFinite(diterima) ? diterima - tagihan : null;
+                return (
+                  <div className="border rounded-3 p-2" key={r.id ?? i}>
+                    <div className="fw-semibold small mb-1">{r.nama_orang || `Orang ${i + 1}`} — Tagihan {rp(tagihan)}</div>
+                    <div className="row g-2 align-items-end">
+                      <div className="col-sm-7">
+                        <label className="form-label small mb-1">Jumlah Bayar Pembeli</label>
+                        <input type="number" min="0" className="form-control form-control-sm" value={uangPerOrang[i]} onChange={(e) => { const next = [...uangPerOrang]; next[i] = e.target.value; setUangPerOrang(next); }} />
+                      </div>
+                      <div className="col-sm-5">
+                        <div className="small text-secondary">Kembalian</div>
+                        <div className={`fw-semibold ${kembali !== null && kembali < 0 ? 'text-danger' : 'text-success'}`}>{kembali === null ? '-' : (kembali < 0 ? `Kurang ${rp(Math.abs(kembali))}` : rp(kembali))}</div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="border rounded-3 p-3">
+              <label className="form-label small mb-1">Jumlah Bayar Pembeli {isQris ? '(opsional)' : ''}</label>
+              <input type="number" min="0" className="form-control" value={uang} onChange={(e) => setUang(e.target.value)} placeholder={String(total)} />
+              {isTunai && (
+                <div className="d-flex gap-2 flex-wrap mt-2">
+                  {quick.map((n) => <button key={n} type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setNominal(Math.round(n))}>{n === total ? 'Uang Pas' : rp(n)}</button>)}
+                </div>
+              )}
+              <div className="mt-2 small text-secondary">Kembalian</div>
+              <div className={`fs-5 fw-bold ${kembalian !== null && kembalian < 0 ? 'text-danger' : 'text-success'}`}>{kembalian === null ? '-' : (kembalian < 0 ? `Kurang ${rp(Math.abs(kembalian))}` : rp(kembalian))}</div>
+              {isTunai && <div className="form-text">Konfirmasi lunas diblokir jika jumlah bayar kurang dari total tagihan.</div>}
+            </div>
+          )}
+
+          {err && <div className="alert alert-danger py-2 mt-3 mb-0">{err}</div>}
+        </div>
+        <div className="kasir-modal-foot">
+          <button type="button" className="btn btn-outline-secondary" onClick={onClose} disabled={busy}>Batal</button>
+          <button type="button" className="btn btn-brand" onClick={submit} disabled={busy}><i className="bi bi-check2-circle me-1" aria-hidden="true"></i>{busy ? 'Memproses...' : 'Simpan & Konfirmasi Lunas'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ReceiptModal({ order, onClose }) {
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -320,12 +450,14 @@ function ReceiptModal({ order, onClose }) {
   const canSplit = daftar.length > 1;
   const [mode, setMode] = useState('gabungan');
   const [uangGabungan, setUangGabungan] = useState('');
-  const [uangPerOrang, setUangPerOrang] = useState(() => daftar.map(() => ''));
+  const [uangPerOrang, setUangPerOrang] = useState(() => daftar.map((r) => (r.jumlah_bayar !== null && r.jumlah_bayar !== undefined ? String(r.jumlah_bayar) : '')));
   const [err, setErr] = useState('');
 
   const total = Number(o.tot_harga) || 0;
-  const bayarGabungan = uangGabungan === '' ? NaN : Number(uangGabungan);
-  const kembalianGabungan = Number.isFinite(bayarGabungan) ? bayarGabungan - total : null;
+  const bayarGabunganExisting = o.jumlah_bayar !== null && o.jumlah_bayar !== undefined ? Number(o.jumlah_bayar) : NaN;
+  const bayarGabunganInput = uangGabungan === '' ? NaN : Number(uangGabungan);
+  const bayarGabungan = Number.isFinite(bayarGabunganInput) ? bayarGabunganInput : bayarGabunganExisting;
+  const kembalianGabungan = Number.isFinite(bayarGabungan) ? bayarGabungan - total : (o.kembalian !== null && o.kembalian !== undefined ? Number(o.kembalian) : null);
 
   const validasiDanCetak = () => {
     setErr('');
@@ -343,7 +475,11 @@ function ReceiptModal({ order, onClose }) {
       }
     }
     const perOrang = {};
-    daftar.forEach((_, i) => { const v = uangPerOrang[i]; if (v !== '' && Number.isFinite(Number(v))) perOrang[i] = Number(v); });
+    daftar.forEach((r, i) => {
+      const v = uangPerOrang[i];
+      if (v !== '' && Number.isFinite(Number(v))) perOrang[i] = Number(v);
+      else if (r.jumlah_bayar !== null && r.jumlah_bayar !== undefined) perOrang[i] = Number(r.jumlah_bayar);
+    });
     printStruk(o, { mode, uang: { gabungan: Number.isFinite(bayarGabungan) ? bayarGabungan : undefined, perOrang } });
   };
 
@@ -442,6 +578,8 @@ function ReceiptModal({ order, onClose }) {
               <tr><td colSpan="2">Subtotal semua item</td><td>{rp(o.harga_subtotal)}</td></tr>
               {surcharge > 0 && <tr><td colSpan="2">Biaya tambahan level</td><td>{rp(surcharge)}</td></tr>}
               <tr className="is-total"><td colSpan="2">Total keseluruhan</td><td>{rp(total)}</td></tr>
+              {(o.jumlah_bayar !== null && o.jumlah_bayar !== undefined) && <tr><td colSpan="2">Jumlah Bayar</td><td>{rp(o.jumlah_bayar)}</td></tr>}
+              {(o.kembalian !== null && o.kembalian !== undefined) && <tr><td colSpan="2">Kembalian</td><td>{rp(o.kembalian)}</td></tr>}
             </tfoot>
           </table>
 
@@ -550,14 +688,29 @@ export default function Kasir({ staf, pending, lunas, batal, kpi }) {
     });
   }, [allOrders, statusFilter, tipeFilter, query]);
 
-  const handleAction = (o, action) => {
-    if (action === 'batal' && !confirm(`Batalkan pesanan ${o.kode}? Tindakan ini tidak dapat dibatalkan.`)) return;
+  const [confirmOrder, setConfirmOrder] = useState(null);
+
+  const submitAction = (o, action, payload = {}) => {
     setBusyId(o.id);
-    router.post(`/kasir/pesanan/${o.id}/${action}`, {}, {
+    router.post(`/kasir/pesanan/${o.id}/${action}`, payload, {
       preserveScroll: true,
       preserveState: true,
+      onSuccess: () => { if (action === 'lunas') setConfirmOrder(null); },
+      onError: (errors) => {
+        if (action === 'lunas') {
+          const msg = errors?.jumlah_bayar || errors?.message || 'Gagal mengonfirmasi pembayaran.';
+          // keep modal open; message shown via alert fallback
+          alert(msg);
+        }
+      },
       onFinish: () => setBusyId(null),
     });
+  };
+
+  const handleAction = (o, action) => {
+    if (action === 'batal' && !confirm(`Batalkan pesanan ${o.kode}? Tindakan ini tidak dapat dibatalkan.`)) return;
+    if (action === 'lunas') { setConfirmOrder(o); return; }
+    submitAction(o, action);
   };
 
   const filterAktif = statusFilter !== 'semua' || tipeFilter !== 'semua' || query.trim() !== '';
@@ -777,6 +930,7 @@ export default function Kasir({ staf, pending, lunas, batal, kpi }) {
         />
       )}
       {receipt && <ReceiptModal order={receipt} onClose={() => setReceipt(null)} />}
+      {confirmOrder && <ConfirmPaidModal order={confirmOrder} busy={busyId === confirmOrder.id} onClose={() => setConfirmOrder(null)} onSubmit={(payload) => submitAction(confirmOrder, 'lunas', payload)} />}
     </StaffLayout>
   );
 }

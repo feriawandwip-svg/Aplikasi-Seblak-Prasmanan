@@ -80,25 +80,27 @@ function normalItems(raw, menuFlat, catatanMap) {
   return hasil;
 }
 
-function LevelGrid({ levels, value, onChange }) {
+function LevelGrid({ levels, value, onChange, levelOptions = [] }) {
   return (
     <div className="menu-level-grid" role="group" aria-label="Pilih tingkat pedas">
       {levels.map((lvl) => {
-        const info = levelInfo(lvl);
-        const aktif = Number(value) === lvl;
+        const info = (levelOptions || []).find((l) => Number(l.level) === Number(lvl)) || levelInfo(lvl);
+        const aktif = Number(value) === Number(lvl);
+        const label = info.label || info.nama_level || levelLabel(lvl);
+        const color = info.color || SPICE_COLORS[Number(lvl)] || 'var(--sp-level-5)';
         return (
           <button
             key={lvl}
             type="button"
             className={`menu-level-card${aktif ? ' is-selected' : ''}`}
-            onClick={() => onChange(lvl)}
+            onClick={() => onChange(Number(lvl))}
             aria-pressed={aktif}
-            aria-label={`Lvl ${lvl} - ${info.label}`}
-            title={`Lvl ${lvl} - ${info.label}`}
+            aria-label={`Lvl ${lvl} - ${label}`}
+            title={`Lvl ${lvl} - ${label}${Number(info.surcharge) > 0 ? ` (+${rp(info.surcharge)})` : ''}`}
             data-level={lvl}
           >
-            <span className="menu-level-dot" style={{ '--spice-color': info.color }} />
-            <span className="menu-level-name">Lvl {lvl} - {info.label}</span>
+            <span className="menu-level-dot" style={{ '--spice-color': color }} />
+            <span className="menu-level-name">Lvl {lvl} - {label}{Number(info.surcharge) > 0 ? ` (+${rp(info.surcharge)})` : ''}</span>
             <span className="menu-level-check"><i className="bi bi-check-lg"></i></span>
           </button>
         );
@@ -378,8 +380,17 @@ function MenuPhoto({ item }) {
 
 export default function Menu({
   nama, panggilan, orang, needsProfile, qr, scanLocked, scanSumber, mejaList, tipe, meja,
-  kategori, menuFlat, katalogVersi, levelMap, editData, editInvalid,
+  kategori, menuFlat, katalogVersi, levelMap, levelNamaMap = {}, jenisKuahList = [], levelList = [], editData, editInvalid,
 }) {
+  const jenisList = useMemo(() => {
+    const src = Array.isArray(jenisKuahList) && jenisKuahList.length ? jenisKuahList : JENIS_SEBLAK.map((j) => ({ kode: j.id, nama: j.nama, deskripsi_singkat: j.desc, harga_tambahan: 0 }));
+    return src.map((j) => ({ id: j.kode || j.id, nama: j.nama, desc: j.deskripsi_singkat || j.desc || '', harga_tambahan: Number(j.harga_tambahan || 0), icon: ({ nyemek: 'bi-fire', kuah: 'bi-cup-hot', kuah_banyak: 'bi-bowl-hot' }[j.kode || j.id] || 'bi-bowl-hot') }));
+  }, [jenisKuahList]);
+  const levelOptions = useMemo(() => {
+    const src = Array.isArray(levelList) && levelList.length ? levelList : Object.keys(levelMap || {}).map((k) => ({ level: Number(k), nama_level: levelNamaMap[k] || levelLabel(Number(k)), surcharge: Number((levelMap || {})[k] || 0) }));
+    const base = src.length ? src : SPICE_LEVELS.map((s,i)=>({level:i,nama_level:s.label,surcharge:0}));
+    return base.map((l) => ({ level: Number(l.level), label: l.nama_level || levelLabel(Number(l.level)), short: `L${Number(l.level)}`, color: SPICE_COLORS[Number(l.level)] || 'var(--sp-level-5)', surcharge: Number(l.surcharge || 0) })).sort((a,b)=>a.level-b.level);
+  }, [levelList, levelMap, levelNamaMap]);
   // Katalog hidup dari /api/menu (sumber sama dengan /stok) agar perubahan
   // harga/nama/stok/foto/kategori langsung tampil tanpa reload halaman.
   const [katalog, setKatalog] = useState({ kategori: kategori || [], menuFlat: menuFlat || {}, versi: katalogVersi || '' });
@@ -504,7 +515,7 @@ export default function Menu({
       setPeople(editData.orang.map((p) => ({
         nama: p.nama || '',
         level: Number(p.level) || 0,
-        jenis: p.jenisSeblak || 'kuah',
+        jenis: p.jenisSeblak || ((Array.isArray(jenisKuahList) && jenisKuahList[0]?.kode) ? jenisKuahList[0].kode : 'kuah'),
         catatan: p.catatan || '',
         items: normalItems(p.items, menuFlatLive, p.itemCatatan),
       })));
@@ -517,13 +528,14 @@ export default function Menu({
     const savedOrang = !needsProfile && Array.isArray(saved?.orang) ? saved.orang : null;
     const savedTunggal = !needsProfile && saved && !Array.isArray(saved.orang) ? saved : null;
 
+    const jenisDefaultLocal = (Array.isArray(jenisKuahList) && jenisKuahList[0]?.kode) ? jenisKuahList[0].kode : 'kuah';
     const hasil = namaAwal.map((nm, i) => {
       const sp = savedOrang?.[i];
       if (sp) {
         return {
           nama: nm || sp.nama || '',
           level: Number(sp.level) || 0,
-          jenis: sp.jenis || 'kuah',
+          jenis: sp.jenis || jenisDefaultLocal,
           catatan: sp.catatan || '',
           items: normalItems(sp.items, menuFlatLive),
         };
@@ -532,7 +544,7 @@ export default function Menu({
         return {
           nama: nm || '',
           level: Number(savedTunggal.level) || 0,
-          jenis: savedTunggal.jenis || 'kuah',
+          jenis: savedTunggal.jenis || jenisDefaultLocal,
           catatan: '',
           items: normalItems(savedTunggal.items, menuFlatLive),
         };
@@ -554,7 +566,7 @@ export default function Menu({
     setPeople((prev) => {
       const sama = prev.length === orang.length && prev.every((p, i) => p.nama === orang[i]);
       if (sama) return prev;
-      return orang.map((nm, i) => ({ ...(prev[i] || orangBaru(nm)), nama: nm }));
+      return orang.map((nm, i) => ({ ...(prev[i] || orangBaru(nm, jenisDefault, levelOptions[0]?.level ?? 0)), nama: nm }));
     });
     setActive((a) => Math.min(a, Math.max(0, orang.length - 1)));
   }, [orangKey, hydrated]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -611,15 +623,10 @@ export default function Menu({
   }, [cartOpen]);
 
   const current = people[active] || people[0] || orangBaru();
-  const aktifJenis = jenisInfo(current.jenis);
-  const aktifLevel = levelInfo(current.level);
-  const daftarLevel = useMemo(() => {
-    const dariDb = Object.keys(levelMap || {})
-      .map(Number)
-      .filter((n) => Number.isInteger(n) && n >= 0)
-      .sort((a, b) => a - b);
-    return dariDb.length ? dariDb : SPICE_LEVELS.map((_, i) => i);
-  }, [levelMap]);
+  const jenisDefault = jenisList[0]?.id || 'kuah';
+  const aktifJenis = jenisList.find((j)=>j.id===current.jenis) || jenisList[0] || {id:'kuah',nama:'Kuah Biasa',desc:'',icon:'bi-cup-hot',harga_tambahan:0};
+  const aktifLevel = levelOptions.find((l)=>Number(l.level)===Number(current.level)) || {level:Number(current.level)||0,label:levelLabel(Number(current.level)||0),short:`L${Number(current.level)||0}`,color:'var(--sp-level-5)',surcharge:Number((levelMap||{})[current.level]||0)};
+  const daftarLevel = levelOptions.map((l)=>l.level);
 
   const totalsPerOrang = useMemo(() => people.map((p) => {
     let sub = 0;
@@ -856,7 +863,7 @@ export default function Menu({
                   <div className="menu-option-hint">Pilih tekstur kuah</div>
                 </div>
                 <div className="menu-jenis-grid">
-                  {JENIS_SEBLAK.map((j) => (
+                  {jenisList.map((j) => (
                     <button
                       key={j.id}
                       type="button"
@@ -868,7 +875,7 @@ export default function Menu({
                       <span className="menu-type-icon"><i className={`bi ${j.icon}`}></i></span>
                       <span className="menu-type-body">
                         <span className="menu-type-name">{j.nama}</span>
-                        <span className="menu-type-desc">{j.desc}</span>
+                        <span className="menu-type-desc">{j.desc}{Number(j.harga_tambahan)>0 ? ` (+${rp(j.harga_tambahan)})` : ''}</span>
                       </span>
                       <span className="menu-type-check"><i className="bi bi-check-lg"></i></span>
                     </button>
@@ -887,7 +894,7 @@ export default function Menu({
                     <i className="bi bi-fire"></i>{aktifLevel.label}
                   </span>
                 </div>
-                <LevelGrid levels={daftarLevel} value={current.level} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
+                <LevelGrid levels={daftarLevel} value={current.level} levelOptions={levelOptions} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
               </div>
             </div>
           )}
@@ -992,7 +999,7 @@ export default function Menu({
                     value={current.jenis}
                     onChange={(e) => ubahOrang(active, { jenis: e.target.value })}
                   >
-                    {JENIS_SEBLAK.map((j) => <option key={j.id} value={j.id}>{j.nama}</option>)}
+                    {jenisList.map((j) => <option key={j.id} value={j.id}>{j.nama}</option>)}
                   </select>
                 </div>
 
@@ -1004,7 +1011,7 @@ export default function Menu({
                     <i className="bi bi-fire"></i>{aktifLevel.label}
                   </span>
                 </div>
-                <LevelGrid levels={daftarLevel} value={current.level} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
+                <LevelGrid levels={daftarLevel} value={current.level} levelOptions={levelOptions} onChange={(lvl) => ubahOrang(active, { level: lvl })} />
 
                 <label className="form-label small fw-semibold mb-1" htmlFor="cart-note">Catatan Pesanan</label>
                 <input
@@ -1031,7 +1038,7 @@ export default function Menu({
                 </div>
               ) : people.map((p, index) => {
                 const t = totalsPerOrang[index];
-                const pLevel = levelInfo(p.level);
+                const pLevel = levelOptions.find((l)=>Number(l.level)===Number(p.level)) || {label: levelLabel(p.level), short:`L${p.level}`, color:'var(--sp-level-5)'};
                 const itemList = Object.values(p.items || {}).sort((a, b) => a.id - b.id);
                 return (
                   <div className={`cart-person-group${index === active ? ' is-active' : ''}`} key={index}>
@@ -1046,7 +1053,7 @@ export default function Menu({
                       <span className="cart-person-total">{rp(t.total)}</span>
                     </div>
                     <div className="cart-person-meta">
-                      <span>{jenisInfo(p.jenis).nama}</span>
+                      <span>{(jenisList.find((j)=>j.id===p.jenis)||aktifJenis||{nama:p.jenis||'-'}).nama}</span>
                       <span>Lvl {p.level} - {pLevel.label}</span>
                     </div>
 

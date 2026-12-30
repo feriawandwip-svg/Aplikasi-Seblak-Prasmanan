@@ -30,7 +30,27 @@ function bacaOrang(cart, nama) {
   }));
 }
 
-export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, menuFlat, levelMap, qrisAktif = null }) {
+const JENIS_FALLBACK = [
+  { kode: 'nyemek', nama: 'Nyemek', harga_tambahan: 0 },
+  { kode: 'kuah', nama: 'Kuah Biasa', harga_tambahan: 0 },
+  { kode: 'kuah_banyak', nama: 'Kuah Banyak', harga_tambahan: 0 },
+];
+
+export default function Checkout({
+  nama,
+  panggilan,
+  qr,
+  lockedTipe,
+  tipe,
+  meja,
+  menuFlat,
+  levelMap = {},
+  levelList = [],
+  jenisKuahList = [],
+  kuahList = [],
+  katalogVersi,
+  qrisAktif = null,
+}) {
   const [cart, setCart] = useState(null);
   const [orang, setOrang] = useState([]);
   const [catatan, setCatatan] = useState('');
@@ -66,19 +86,39 @@ export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, 
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const levelOptions = useMemo(() => {
+    const peta = levelMap || {};
+    const src = Array.isArray(levelList) && levelList.length
+      ? levelList
+      : Object.keys(peta).map((k) => ({ level: Number(k), nama_level: levelLabel(Number(k)), surcharge: Number(peta[k] || 0) }));
+    return src.map((l) => ({ level: Number(l.level), nama_level: l.nama_level || levelLabel(Number(l.level)), surcharge: Number(l.surcharge || 0) }));
+  }, [levelList, levelMap]);
+  const jenisOptions = useMemo(() => {
+    const src = Array.isArray(jenisKuahList) && jenisKuahList.length ? jenisKuahList : JENIS_FALLBACK;
+    return src.map((j) => ({
+      kode: j.kode || j.id,
+      nama: j.nama || jenisSeblakLabel(j.kode),
+      harga_tambahan: Number(j.harga_tambahan || 0),
+    }));
+  }, [jenisKuahList]);
+  const namaJenis = (kode) => (jenisOptions.find((j)=>j.kode===kode)?.nama) || jenisSeblakLabel(kode);
+  const namaLevel = (lvl) => (levelOptions.find((l)=>Number(l.level)===Number(lvl))?.nama_level) || levelLabel(lvl);
+
   const baris = useMemo(() => orang.map((p) => {
     let sub = 0;
     let count = 0;
     Object.values(p.items || {}).forEach((it) => { sub += it.harga * it.qty; count += it.qty; });
     const sur = Number((levelMap || {})[p.level] || 0);
+    const jenisHarga = Number((jenisOptions.find((j)=>j.kode===p.jenis)?.harga_tambahan) || 0);
     return {
       ...p,
       sub,
       count,
       sur,
-      total: sub + sur,
+      jenisHarga,
+      total: sub + sur + jenisHarga,
     };
-  }), [orang, levelMap]);
+  }), [orang, levelMap, jenisOptions]);
 
   const grand = useMemo(() => baris.reduce((acc, b) => ({
     sub: acc.sub + b.sub,
@@ -184,8 +224,8 @@ export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, 
                     <span>{rp(p.total)}</span>
                   </div>
                   <div className="checkout-person-recipe">
-                    <span className="badge text-bg-light border">{jenisSeblakLabel(p.jenis)}</span>
-                    <span className="badge text-bg-light border">Lvl {p.level} - {levelLabel(p.level)}</span>
+                    <span className="badge text-bg-light border">{namaJenis(p.jenis)}</span>
+                    <span className="badge text-bg-light border">Lvl {p.level} - {namaLevel(p.level)}</span>
                   </div>
                   <ul className="list-group list-group-flush mb-2">
                     {Object.values(p.items || {}).map((it) => (
@@ -201,6 +241,7 @@ export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, 
                   {p.catatan && <div className="small text-secondary mb-1"><i className="bi bi-chat-left-text me-1"></i>Catatan racikan: {p.catatan}</div>}
                   <div className="checkout-person-sum">
                     <span>Subtotal {rp(p.sub)}</span>
+                    {p.jenisHarga > 0 && <span>Jenis seblak {rp(p.jenisHarga)}</span>}
                     {p.sur > 0 && <span>Level {rp(p.sur)}</span>}
                   </div>
                 </div>

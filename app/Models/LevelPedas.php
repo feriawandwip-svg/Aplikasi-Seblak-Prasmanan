@@ -14,7 +14,12 @@ class LevelPedas extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['level', 'nama_level', 'surcharge'];
+    protected $fillable = ['level', 'nama_level', 'surcharge', 'urutan', 'aktif'];
 
-    protected $casts = ['surcharge' => 'decimal:2'];
+    protected $casts = [
+        'level' => 'integer',
+        'surcharge' => 'decimal:2',
+        'urutan' => 'integer',
+        'aktif' => 'boolean',
+    ];
 }

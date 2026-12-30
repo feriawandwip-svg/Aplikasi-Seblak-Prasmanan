@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ReorderKategoriRequest;
+use App\Models\JenisKuah;
 use App\Models\Kategori;
 use App\Models\Kuah;
+use App\Models\LevelPedas;
 use App\Models\Meja;
 use App\Models\MenuItem;
 use App\Services\MenuKatalog;
@@ -20,13 +22,27 @@ class StokController extends Controller
         $staf = $request->attributes->get('staf');
         $katalog = new MenuKatalog;
 
+        $jenisKuah = \Illuminate\Support\Facades\Schema::hasTable('jenis_kuah')
+            ? JenisKuah::orderBy('urutan')->orderBy('id')->get(['id','kode','nama','harga_tambahan','urutan','aktif','deskripsi_singkat'])
+                ->map(fn ($r) => ['id'=>$r->id,'kode'=>$r->kode,'nama'=>$r->nama,'harga_tambahan'=>(float)$r->harga_tambahan,'urutan'=>(int)$r->urutan,'aktif'=>(bool)$r->aktif,'deskripsi_singkat'=>$r->deskripsi_singkat])->values()
+            : collect();
+        $levelPedas = \Illuminate\Support\Facades\Schema::hasTable('level_pedas')
+            ? LevelPedas::query()->when(\Illuminate\Support\Facades\Schema::hasColumn('level_pedas','urutan'), fn($q)=>$q->orderBy('urutan'))->orderBy('level')
+                ->get(array_values(array_filter(['level','nama_level','surcharge', \Illuminate\Support\Facades\Schema::hasColumn('level_pedas','urutan')?'urutan':null, \Illuminate\Support\Facades\Schema::hasColumn('level_pedas','aktif')?'aktif':null])))
+                ->map(fn($r)=>['level'=>(int)$r->level,'nama_level'=>$r->nama_level,'surcharge'=>(float)$r->surcharge,'urutan'=>(int)($r->urutan ?? $r->level),'aktif'=>(bool)($r->aktif ?? true)])->values()
+            : collect();
+
         return Inertia::render('Staff/Stok', [
             'staf' => $staf,
             'kategori' => $katalog->formatUntukStok(),
             'katalogVersi' => $katalog->versi(),
-            // Props kuah dipertahankan untuk kompatibilitas API lama; blok UI
-            // "Manajemen Kuah" sudah diarsipkan karena /menu memakai 3 tekstur kuah.
+            // Props kuah & meja tetap dikirim untuk kompatibilitas kontrak Inertia
+            // lama. Blok UI \"Manajemen Kuah\" diarsipkan (/menu memakai 3 tekstur kuah)
+            // dan blok \"Meja / Tambah Meja\" dipindah ke /qr; route & endpoint
+            // /stok/meja/* sengaja dipertahankan agar tidak memutus API existing.
             'kuah' => Kuah::orderBy('id')->get(['id', 'nama', 'harga', 'foto', 'aktif'])->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama, 'harga' => (float) $k->harga, 'foto' => $k->foto, 'aktif' => (bool) $k->aktif])->values(),
+            'jenisKuah' => $jenisKuah,
+            'levelPedas' => $levelPedas,
             'meja' => Meja::orderBy('nomor_meja')->get(['id', 'nomor_meja', 'aktif'])->map(fn ($m) => ['id' => $m->id, 'nomor_meja' => $m->nomor_meja, 'aktif' => (bool) $m->aktif])->values(),
         ]);
     }
@@ -194,6 +210,23 @@ class StokController extends Controller
         return back()->with('ok', 'Menu dihapus.');
     }
 
+    /**
+     * Hapus foto menu saja (tanpa menghapus data menu). Aman dipanggil walau
+     * foto sudah kosong; file di storage dihapus bila ada.
+     */
+    public function destroyMenuFoto(Request $request, $id)
+    {
+        $this->guard($request);
+        $menu = MenuItem::findOrFail($id);
+
+        if (! empty($menu->foto)) {
+            $this->hapusFoto($menu->foto);
+            $menu->update(['foto' => null]);
+        }
+
+        return back()->with('ok', 'Foto menu dihapus.');
+    }
+
     public function storeKuah(Request $request)
     {
         $this->guard($request);
@@ -312,3 +345,4 @@ class StokController extends Controller
         }
     }
 }
+

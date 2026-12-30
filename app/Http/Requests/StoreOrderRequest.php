@@ -36,7 +36,7 @@ class StoreOrderRequest extends FormRequest
                 'orang.*.nama' => ['required', 'string', 'max:80'],
                 'orang.*.kuah_id' => ['nullable', 'integer', 'exists:kuah,id'],
                 'orang.*.level' => ['required', 'integer', 'exists:level_pedas,level'],
-                'orang.*.jenis_seblak' => ['nullable', 'in:nyemek,kuah,kuah_banyak'],
+                'orang.*.jenis_seblak' => ['nullable', 'string', 'max:30', 'regex:/^[a-z0-9_]+$/'],
                 'orang.*.catatan' => ['nullable', 'string', 'max:255'],
                 'orang.*.items' => ['required', 'array', 'min:1', 'max:50'],
                 'orang.*.items.*.id' => ['required', 'integer', 'exists:menu_item,id'],
@@ -52,7 +52,7 @@ class StoreOrderRequest extends FormRequest
                 'items.*.catatan' => ['nullable', 'string', 'max:100'],
                 'kuah_id' => ['nullable', 'integer', 'exists:kuah,id'],
                 'level' => ['required', 'integer', 'exists:level_pedas,level'],
-                'jenis_seblak' => ['nullable', 'in:nyemek,kuah,kuah_banyak'],
+                'jenis_seblak' => ['nullable', 'string', 'max:30', 'regex:/^[a-z0-9_]+$/'],
             ];
         }
 

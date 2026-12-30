@@ -1235,6 +1235,8 @@ body {
   nav, .btn, .no-print { display: none !important; }
   .card-soft { box-shadow: none !important; border: 1px solid var(--sp-border) !important; }
   .print-area { display: block !important; }
+  .is-printing-single .qr-grid .print-area { display: none !important; }
+  .is-printing-single .qr-print-single { display: block !important; text-align: center; }
 }
 
 /* ============================================================
@@ -1930,6 +1932,74 @@ body {
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+/* Navbar tab internal /stok (Kategori Menu / Jenis Kuah / Level Pedas) */
+.stok-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 1.25rem;
+  padding: 0.35rem;
+  background: var(--sb-bg);
+  border: 1px solid var(--sp-border);
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(var(--sb-primary-rgb), 0.05);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scroll-margin-top: 76px;
+}
+.stok-tab {
+  display: inline-flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.stok-tab:hover {
+  background: var(--sp-surface);
+  color: var(--brand-dark);
+}
+.stok-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 0.2rem rgba(var(--sb-primary-rgb), 0.22);
+}
+.stok-tab.is-active {
+  background: var(--sp-surface);
+  border-color: var(--sp-border);
+  color: var(--brand-deep);
+  box-shadow: 0 4px 12px rgba(var(--sb-primary-rgb), 0.08);
+}
+.stok-tab > i {
+  color: var(--sp-accent);
+  font-size: 0.86rem;
+}
+.stok-tab.is-active > i {
+  color: var(--accent-dark);
+}
+.stok-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35rem;
+  padding: 0.05rem 0.32rem;
+  border-radius: 999px;
+  background: var(--sp-border);
+  color: var(--brand-dark);
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+.stok-tab.is-active .stok-tab-count {
+  background: var(--sp-primary-soft);
+  color: var(--brand);
+}
 .stok-cat-nav {
   margin-bottom: 1.35rem;
   padding: 0.8rem 0.9rem 0.7rem;
@@ -2204,27 +2274,6 @@ body {
   text-align: center;
   font-size: 0.88rem;
 }
-.stok-meja {
-  height: 100%;
-  padding: 0.6rem 0.65rem;
-  border: 1px solid var(--sp-border);
-  border-radius: 12px;
-  background: var(--sp-surface);
-  box-shadow: 0 4px 12px rgba(var(--sb-primary-rgb), 0.05);
-}
-.stok-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-.stok-dot.is-on {
-  background: var(--sb-success);
-  box-shadow: 0 0 0 3px rgba(var(--sb-success-rgb), 0.15);
-}
-.stok-dot.is-off {
-  background: var(--sb-border);
-}
 .stok-mini-btn.is-add {
   border-color: var(--sp-accent-soft);
   background: var(--sp-accent-soft);
@@ -2484,6 +2533,14 @@ body {
 }
 
 @media (max-width: 575.98px) {
+  .stok-tabs {
+    padding: 0.28rem;
+    gap: 0.25rem;
+  }
+  .stok-tab {
+    padding: 0.5rem 0.6rem;
+    font-size: 0.76rem;
+  }
   .stok-cat-nav {
     padding: 0.7rem 0.7rem 0.6rem;
   }
@@ -4689,6 +4746,9 @@ body {
   color: var(--muted);
   font-size: 0.7rem;
   word-break: break-all;
+}
+.qr-print-single {
+  display: none;
 }
 
 .logout-modal-backdrop {

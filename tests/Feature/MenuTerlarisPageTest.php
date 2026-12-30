@@ -35,12 +35,13 @@ class MenuTerlarisPageTest extends TestCase
         }
     }
 
-    public function test_default_period_only_counts_paid_orders_and_ranks_items_kuah_rasa_and_level(): void
+    public function test_default_period_only_counts_paid_orders_and_ranks_items_jenis_seblak_and_level(): void
     {
         $pelanggan = Pelanggan::create(['nama_pelanggan' => 'Pelanggan Terlaris', 'id_meja' => null]);
 
         $utama = $this->buatPesanan($pelanggan, [
             'id_kuah' => 1,
+            'jenis_seblak' => 'nyemek',
             'rasa' => 'pedas-manis',
             'level' => 3,
             'tot_harga' => 60000,
@@ -53,6 +54,7 @@ class MenuTerlarisPageTest extends TestCase
 
         $kedua = $this->buatPesanan($pelanggan, [
             'id_kuah' => 1,
+            'jenis_seblak' => 'nyemek',
             'rasa' => 'pedas-manis',
             'level' => 3,
             'tot_harga' => 30000,
@@ -89,7 +91,9 @@ class MenuTerlarisPageTest extends TestCase
                 $props = $page->toArray()['props'];
 
                 $this->assertSame('bulan-ini', $props['filters']['periode']);
+                $this->assertSame('item', $props['filters']['kategori']);
                 $this->assertSame('Bulan ini', $props['periode_label']);
+                $this->assertArrayNotHasKey('rasa', $props);
 
                 $this->assertSame(90000.0, (float) $props['ringkasan']['omzet']);
                 $this->assertSame(2, (int) $props['ringkasan']['transaksi']);
@@ -104,15 +108,55 @@ class MenuTerlarisPageTest extends TestCase
                 $this->assertSame('Bakso', $props['items'][1]['nama_barang']);
                 $this->assertSame(2, (int) $props['items'][1]['total']);
 
-                $this->assertSame('Original', $props['kuah'][0]['nama']);
+                $this->assertSame('Nyemek', $props['kuah'][0]['nama']);
                 $this->assertSame(2, (int) $props['kuah'][0]['total']);
-
-                $this->assertSame('pedas-manis', $props['rasa'][0]['nama']);
-                $this->assertSame(2, (int) $props['rasa'][0]['total']);
-                $this->assertSame(90000.0, (float) $props['rasa'][0]['omzet']);
+                $this->assertSame(90000.0, (float) $props['kuah'][0]['omzet']);
 
                 $this->assertSame(3, (int) $props['level'][0]['level']);
                 $this->assertSame(2, (int) $props['level'][0]['total']);
+            });
+    }
+
+    public function test_legacy_rasa_category_query_falls_back_to_item_and_legacy_kuah_rows_are_counted_safely(): void
+    {
+        $pelanggan = Pelanggan::create(['nama_pelanggan' => 'Pelanggan Lama', 'id_meja' => null]);
+
+        $lama = $this->buatPesanan($pelanggan, [
+            'id_kuah' => 2,
+            'jenis_seblak' => null,
+            'rasa' => 'gurih',
+            'level' => 2,
+            'tot_harga' => 45000,
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disajikan',
+            'dibuat_pada' => Carbon::create(2026, 12, 13, 9, 0, 0),
+        ]);
+        $this->tambahDetail($lama, 'Ceker Ayam', 5000, 2);
+
+        $baru = $this->buatPesanan($pelanggan, [
+            'jenis_seblak' => 'kuah_banyak',
+            'level' => 4,
+            'tot_harga' => 25000,
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disajikan',
+            'dibuat_pada' => Carbon::create(2026, 12, 13, 9, 30, 0),
+        ]);
+        $this->tambahDetail($baru, 'Tahu', 3000, 1);
+
+        $this->withSession($this->sesi('kasir'))
+            ->get(route('menu-terlaris.index', ['kategori' => 'rasa']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) {
+                $props = $page->toArray()['props'];
+
+                $this->assertSame('item', $props['filters']['kategori']);
+                $this->assertArrayNotHasKey('rasa', $props);
+                $this->assertSame(70000.0, (float) $props['ringkasan']['omzet']);
+                $this->assertSame(2, (int) $props['ringkasan']['transaksi']);
+
+                $jenis = collect($props['kuah'])->mapWithKeys(fn ($r) => [$r['nama'] => $r['total']]);
+                $this->assertSame(1, (int) $jenis['Kuah Banyak']);
+                $this->assertSame(1, (int) $jenis['Belum tercatat (lama)']);
             });
     }
 

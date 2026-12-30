@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\LoginRequest;
 use App\Support\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,17 +15,23 @@ class StaffAuthController extends Controller
     {
         // Halaman login tetap dapat dibuka walau sudah ada sesi aktif agar staf
         // bisa menambahkan peran lain tanpa mengeluarkan sesi kasir.
+        // Kredensial demo hanya dikirim di lingkungan non-produksi yang ramah uji.
+        $demoAkun = config('seblak.demo_login')
+            ? [
+                ['role' => 'Kasir', 'username' => 'kasir', 'password' => 'kasir123'],
+                ['role' => 'Admin', 'username' => 'admin', 'password' => 'admin123'],
+            ]
+            : [];
+
         return Inertia::render('Staff/Login', [
             'sesiAktif' => $request->session()->get('sbl_staf'),
+            'demoAkun' => $demoAkun,
         ]);
     }
 
-    public function login(Request $request)
+    public function login(LoginRequest $request)
     {
-        $data = $request->validate([
-            'username' => 'required|string',
-            'password' => 'required|string',
-        ]);
+        $data = $request->validated();
 
         $tables = [
             'pengguna' => ['nama' => 'nama', 'role' => null],
@@ -33,9 +40,11 @@ class StaffAuthController extends Controller
 
         $sudahMasuk = (bool) $request->session()->get('sbl_staf');
 
+        $ditemukan = false;
         foreach ($tables as $table => $cfg) {
             $row = DB::table($table)->where('username', $data['username'])->first();
-            if ($row && Hash::check($data['password'], $row->password)) {
+            if ($row && is_string($row->password ?? null) && Hash::check($data['password'], $row->password)) {
+                $ditemukan = true;
                 $role = $table === 'pengguna' ? $row->role : $cfg['role'];
                 $nama = $row->{$cfg['nama']};
                 $aktif = property_exists($row, 'aktif') ? (bool) $row->aktif : true;
@@ -61,12 +70,17 @@ class StaffAuthController extends Controller
                 $request->session()->put('sbl_staf_peran', $peran);
                 $request->session()->put('sbl_staf', $identitas);
 
-                AuditLog::record($request, 'login', 'auth', "Login {$role}: {$nama}", [
-                    'username' => $data['username'],
+                AuditLog::record($request, 'login', 'auth', "Masuk sebagai {$role}", [
+                    'table' => $table,
                 ], $table, (int) $row->id, $identitas);
 
                 return $this->redirectByRole($role)->with('welcome', "Selamat datang, {$nama}!");
             }
+        }
+
+        if (! $ditemukan) {
+            // Samakan waktu verifikasi agar respons tidak membocorkan keberadaan username.
+            Hash::check($data['password'], '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi');
         }
 
         return back()->withErrors(['username' => 'Nama pengguna atau kata sandi salah.']);
@@ -75,7 +89,7 @@ class StaffAuthController extends Controller
     public function logout(Request $request)
     {
         $actor = $request->attributes->get('staf') ?: $request->session()->get('sbl_staf');
-        AuditLog::record($request, 'logout', 'auth', 'Logout staf', [], null, null, is_array($actor) ? $actor : null);
+        AuditLog::record($request, 'logout', 'auth', 'Keluar staf', [], null, null, is_array($actor) ? $actor : null);
 
         // Mengakhiri seluruh identitas staf pada perangkat ini. Sesi browser/
         // perangkat lain memakai cookie sendiri dan tidak terpengaruh.

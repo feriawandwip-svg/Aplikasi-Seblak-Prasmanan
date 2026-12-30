@@ -443,7 +443,7 @@ body {
   background: var(--sp-surface);
 }
 
-/* Kartu opsi racikan: kuah, jenis, rasa, dan level pedas */
+/* Kartu opsi racikan: jenis seblak / kuah dan level pedas */
 .menu-options-card {
   position: relative;
   overflow: hidden;
@@ -5127,3 +5127,238 @@ body {
   vertical-align: baseline;
 }
 
+
+/* ============================================================
+   Checkout: pilihan pembayaran Bayar di Kasir / QRIS
+   ============================================================ */
+.checkout-pay-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.checkout-pay-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.8rem 0.9rem;
+  border: 1.5px solid var(--sp-border);
+  border-radius: 0.9rem;
+  background: var(--sp-surface);
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.checkout-pay-option:hover { border-color: var(--sp-accent-soft); }
+.checkout-pay-option.is-selected {
+  border-color: var(--sp-primary);
+  background: var(--sp-primary-soft);
+  box-shadow: 0 0 0 0.18rem rgba(var(--sp-primary-rgb), 0.10);
+}
+.checkout-pay-option.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.checkout-pay-option input[type="radio"] {
+  margin-top: 0.2rem;
+  accent-color: var(--sp-primary);
+  flex: 0 0 auto;
+}
+.checkout-pay-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.75rem;
+  background: var(--sp-accent-soft);
+  color: var(--sp-primary-dark);
+  font-size: 1.05rem;
+  flex: 0 0 auto;
+}
+.checkout-pay-option.is-selected .checkout-pay-icon {
+  background: var(--sp-primary);
+  color: var(--sp-on-primary);
+}
+.checkout-pay-copy { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.checkout-pay-copy strong { font-size: 0.92rem; color: var(--sp-text); }
+.checkout-pay-copy small { font-size: 0.76rem; line-height: 1.4; color: var(--sp-muted); }
+
+.checkout-qris-card {
+  border: 1px solid var(--sp-border);
+  border-radius: 1rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  background: linear-gradient(180deg, var(--sp-accent-soft), var(--sp-surface));
+}
+.checkout-qris-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+.checkout-qris-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--sp-primary-dark);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.checkout-qris-total {
+  flex: 0 0 auto;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background: var(--sp-primary);
+  color: var(--sp-on-primary);
+  font-size: 0.84rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.checkout-qris-body {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.checkout-qris-image {
+  display: block;
+  padding: 0.5rem;
+  border: 1px solid var(--sp-border);
+  border-radius: 0.9rem;
+  background: #FFFFFF;
+  cursor: zoom-in;
+}
+.checkout-qris-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+}
+.checkout-qris-info { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.checkout-qris-bill {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.7rem;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  font-size: 0.82rem;
+}
+.checkout-qris-bill strong { color: var(--sp-primary-dark); font-size: 0.98rem; }
+.checkout-qris-steps {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--sp-text);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.checkout-qris-note {
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.65rem;
+  background: var(--sp-accent-soft);
+  color: var(--sp-text);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+.checkout-qris-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1080;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.66);
+  backdrop-filter: blur(2px);
+}
+.checkout-qris-modal-card {
+  width: min(100%, 460px);
+  max-height: 92vh;
+  overflow: auto;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: var(--sp-surface);
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.28);
+}
+.checkout-qris-modal-img {
+  display: block;
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  border-radius: 0.75rem;
+  background: #FFFFFF;
+}
+
+/* Admin: kelola QRIS */
+.qris-manage-thumb {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  padding: 0.25rem;
+  border: 1px solid var(--sb-border);
+  border-radius: 0.65rem;
+  background: var(--sb-surface);
+}
+.qris-manage-page .table > :not(caption) > * > * { vertical-align: middle; }
+
+/* Dasbor omzet: KPI, dua grafik berdampingan, transaksi terakhir */
+.omzet-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.8rem;
+  margin-top: 0.85rem;
+}
+.omzet-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: stretch;
+}
+.omzet-charts-grid .omzet-chart-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.omzet-all-history {
+  margin-top: 1rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--sb-border);
+}
+.omzet-recent-table td,
+.omzet-recent-table th { vertical-align: middle; }
+.omzet-recent-table tbody tr:focus-visible {
+  outline: 2px solid var(--sb-primary);
+  outline-offset: -2px;
+}
+.omzet-recent-table .kasir-row-badges { flex-wrap: wrap; gap: 0.25rem; }
+.omzet-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+@media (max-width: 1199.98px) {
+  .omzet-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 991.98px) {
+  .omzet-charts-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767.98px) {
+  .checkout-pay-options { grid-template-columns: minmax(0, 1fr); }
+  .checkout-qris-body { grid-template-columns: minmax(0, 1fr); }
+  .checkout-qris-image { max-width: 260px; margin: 0 auto; }
+}
+@media (max-width: 575.98px) {
+  .checkout-qris-head { flex-direction: column; }
+  .omzet-kpi-grid { grid-template-columns: minmax(0, 1fr); }
+  .omzet-quick-row .omzet-reset-btn { margin-left: 0; width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .checkout-pay-option { transition: none; }
+}

@@ -13,6 +13,9 @@ createInertiaApp({
     resolve: (name) =>
         resolvePageComponent(`./Pages/${name}.jsx`, import.meta.glob('./Pages/**/*.jsx')),
     setup({ el, App, props }) {
+        // Flag publik non-sensitif untuk mengaktifkan pelaporan telemetri klien
+        // hanya ketika server mengaktifkan TELEMETRY_ENABLED.
+        window.__SBL_TELEMETRY__ = Boolean(props.initialPage?.props?.telemetryEnabled === true);
         createRoot(el).render(<App {...props} />);
     },
     progress: { color: 'var(--sp-primary)' },

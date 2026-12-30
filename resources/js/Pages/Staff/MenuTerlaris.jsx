@@ -1,10 +1,10 @@
 import { Head, router } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import StaffLayout from '../../Layouts/StaffLayout';
-import { levelLabel, rasaLabel } from '../../labels';
+import { levelLabel } from '../../labels';
 
 const AUTO_REFRESH_MS = 30000;
-const REFRESH_KEYS = ['filters', 'periode_label', 'ringkasan', 'items', 'kuah', 'rasa', 'level'];
+const REFRESH_KEYS = ['filters', 'periode_label', 'ringkasan', 'items', 'kuah', 'level'];
 
 const PERIODE = [
   { id: 'hari-ini', label: 'Hari Ini', icon: 'bi-calendar-check' },
@@ -26,16 +26,8 @@ const KATEGORI = [
     label: 'Kuah',
     icon: 'bi-cup-hot',
     unit: 'pesanan',
-    judul: 'Kuah Terlaris',
-    keterangan: 'Jumlah pesanan yang memilih kuah tersebut.',
-  },
-  {
-    id: 'rasa',
-    label: 'Rasa',
-    icon: 'bi-palette',
-    unit: 'pesanan',
-    judul: 'Rasa Terlaris',
-    keterangan: 'Jumlah pesanan per pilihan rasa.',
+    judul: 'Jenis Seblak / Kuah Terlaris',
+    keterangan: 'Jumlah pesanan per jenis seblak (Nyemek, Kuah Biasa, Kuah Banyak).',
   },
   {
     id: 'level',
@@ -47,6 +39,9 @@ const KATEGORI = [
   },
 ];
 
+const KATEGORI_IDS = new Set(KATEGORI.map((k) => k.id));
+const normalKategori = (value) => (KATEGORI_IDS.has(value) ? value : 'item');
+
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 const angka = (n) => Math.round(Number(n) || 0).toLocaleString('id-ID');
 const persen = (n) => (Number(n) || 0).toLocaleString('id-ID', { maximumFractionDigits: 1 });
@@ -55,8 +50,7 @@ const fmtTime = (date) => date.toLocaleTimeString('id-ID', { hour: '2-digit', mi
 const namaUntuk = (kategori, row) => {
   if (!row) return 'Belum ada';
   if (kategori === 'item') return row.nama_barang;
-  if (kategori === 'level') return `L${row.level} · ${levelLabel(row.level)}`;
-  if (kategori === 'rasa') return rasaLabel(row.nama);
+  if (kategori === 'level') return `Lvl ${row.level} - ${levelLabel(row.level)}`;
   return row.nama;
 };
 
@@ -71,9 +65,9 @@ function KpiCard({ icon, label, value, foot, variant = '' }) {
   );
 }
 
-export default function MenuTerlaris({ staf, filters, periode_label, ringkasan, items, kuah, rasa, level }) {
+export default function MenuTerlaris({ staf, filters, periode_label, ringkasan, items, kuah, level }) {
   const [periode, setPeriode] = useState(filters?.periode || 'bulan-ini');
-  const [kategori, setKategori] = useState('item');
+  const [kategori, setKategori] = useState(normalKategori(filters?.kategori));
   const [paused, setPaused] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [lastSync, setLastSync] = useState(() => new Date());
@@ -81,6 +75,10 @@ export default function MenuTerlaris({ staf, filters, periode_label, ringkasan, 
   useEffect(() => {
     setPeriode(filters?.periode || 'bulan-ini');
   }, [filters?.periode]);
+
+  useEffect(() => {
+    setKategori(normalKategori(filters?.kategori));
+  }, [filters?.kategori]);
 
   const reload = () => {
     router.reload({
@@ -105,7 +103,7 @@ export default function MenuTerlaris({ staf, filters, periode_label, ringkasan, 
 
   const gantiPeriode = (value) => {
     setPeriode(value);
-    router.get('/menu-terlaris', { periode: value }, {
+    router.get('/menu-terlaris', { periode: value, kategori }, {
       preserveScroll: true,
       preserveState: true,
       replace: true,
@@ -117,12 +115,22 @@ export default function MenuTerlaris({ staf, filters, periode_label, ringkasan, 
     });
   };
 
+  const gantiKategori = (value) => {
+    const next = normalKategori(value);
+    setKategori(next);
+    router.get('/menu-terlaris', { periode, kategori: next }, {
+      preserveScroll: true,
+      preserveState: true,
+      replace: true,
+      only: REFRESH_KEYS,
+    });
+  };
+
   const datasets = useMemo(() => ({
     item: items || [],
     kuah: kuah || [],
-    rasa: rasa || [],
     level: level || [],
-  }), [items, kuah, rasa, level]);
+  }), [items, kuah, level]);
 
   const aktif = KATEGORI.find((k) => k.id === kategori) || KATEGORI[0];
   const baris = datasets[aktif.id] || [];
@@ -147,13 +155,13 @@ export default function MenuTerlaris({ staf, filters, periode_label, ringkasan, 
             <div className="kasir-sync">
               <span className="kasir-sync-status">
                 <span className={`kasir-sync-dot${paused ? ' is-paused' : ' is-live'}`} aria-hidden="true"></span>
-                {paused ? 'Auto-refresh dijeda' : `Auto-refresh ${AUTO_REFRESH_MS / 1000} dtk`}
+                {paused ? 'Pembaruan otomatis dijeda' : `Pembaruan otomatis ${AUTO_REFRESH_MS / 1000} dtk`}
                 <span className="kasir-sync-sep">·</span>
                 Diperbarui {fmtTime(lastSync)}
               </span>
               <button type="button" className="kasir-sync-btn" onClick={reload} disabled={refreshing}>
                 <i className={`bi ${refreshing ? 'bi-arrow-repeat is-spinning' : 'bi-arrow-clockwise'}`} aria-hidden="true"></i>
-                {refreshing ? 'Memuat…' : 'Refresh'}
+                {refreshing ? 'Memuat…' : 'Muat Ulang'}
               </button>
               <button type="button" className={`kasir-sync-btn${paused ? ' is-paused' : ''}`} onClick={() => setPaused((v) => !v)}>
                 <i className={`bi ${paused ? 'bi-play-fill' : 'bi-pause-fill'}`} aria-hidden="true"></i>
@@ -194,7 +202,7 @@ export default function MenuTerlaris({ staf, filters, periode_label, ringkasan, 
                   key={k.id}
                   aria-selected={kategori === k.id}
                   className={`kasir-chip is-tipe${kategori === k.id ? ' is-active' : ''}`}
-                  onClick={() => setKategori(k.id)}
+                  onClick={() => gantiKategori(k.id)}
                 >
                   <i className={`bi ${k.icon}`} aria-hidden="true"></i>{k.label}
                 </button>
@@ -293,7 +301,7 @@ export default function MenuTerlaris({ staf, filters, periode_label, ringkasan, 
                 {KATEGORI.filter((k) => k.id !== aktif.id).map((k) => {
                   const top = datasets[k.id]?.[0];
                   return (
-                    <button type="button" className="terlaris-spot" key={k.id} onClick={() => setKategori(k.id)}>
+                    <button type="button" className="terlaris-spot" key={k.id} onClick={() => gantiKategori(k.id)}>
                       <span className="terlaris-spot-icon"><i className={`bi ${k.icon}`} aria-hidden="true"></i></span>
                       <span className="terlaris-spot-body">
                         <small>{k.label}</small>
@@ -319,7 +327,7 @@ export default function MenuTerlaris({ staf, filters, periode_label, ringkasan, 
               <ul>
                 <li>Hanya pesanan dengan pembayaran <strong>lunas</strong> dan status selain <strong>batal</strong>.</li>
                 <li>Item &amp; topping dihitung dari qty pada detail pesanan.</li>
-                <li>Kuah, rasa, dan level dihitung dari jumlah pesanan.</li>
+                <li>Jenis seblak/kuah dan level pedas dihitung dari jumlah pesanan.</li>
                 <li>Kontribusi = nominal kelompok dibagi total omzet periode.</li>
               </ul>
             </section>

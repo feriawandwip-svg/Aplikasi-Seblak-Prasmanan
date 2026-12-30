@@ -24,11 +24,14 @@ return new class extends Migration
         }
 
         // Normalisasi nilai urutan agar deterministik (mengikuti urutan saat ini: urutan, id).
-        $rows = DB::table('kategori')->orderBy('urutan')->orderBy('id')->get(['id']);
-        $pos = 1;
-        foreach ($rows as $row) {
-            DB::table('kategori')->where('id', $row->id)->update(['urutan' => $pos++]);
-        }
+        // Idempoten: menjalankan ulang tidak mengubah urutan relatif kategori.
+        DB::transaction(function () {
+            $rows = DB::table('kategori')->orderBy('urutan')->orderBy('id')->get(['id']);
+            $pos = 1;
+            foreach ($rows as $row) {
+                DB::table('kategori')->where('id', $row->id)->update(['urutan' => $pos++]);
+            }
+        });
     }
 
     public function down(): void

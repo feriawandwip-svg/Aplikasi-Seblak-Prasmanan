@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import AppLayout from '../../Layouts/AppLayout';
 import ToppingName from '../../Components/ToppingName';
 import { jenisSeblakLabel, levelLabel, modeLabel } from '../../labels';
+import { kodeAman, reportClientEvent } from '../../telemetry';
 
 const CART_KEY = 'seblak_cart';
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
@@ -29,12 +30,14 @@ function bacaOrang(cart, nama) {
   }));
 }
 
-export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, menuFlat, levelMap }) {
+export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, menuFlat, levelMap, qrisAktif = null }) {
   const [cart, setCart] = useState(null);
   const [orang, setOrang] = useState([]);
   const [catatan, setCatatan] = useState('');
+  const [metodeBayar, setMetodeBayar] = useState('tunai');
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(false);
+
 
   useEffect(() => {
     try {
@@ -84,12 +87,19 @@ export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, 
     total: acc.total + b.total,
   }), { sub: 0, count: 0, sur: 0, total: 0 }), [baris]);
 
+  const qrisTersedia = Boolean(qrisAktif?.foto);
+
   const submit = async () => {
     if (!cart || !baris.length) { setErr('Keranjang belum lengkap.'); return; }
 
     const belum = baris.findIndex((p) => p.count === 0 || !p.nama.trim());
     if (belum !== -1) {
       setErr(`Racikan ${baris[belum].nama || `Orang ${belum + 1}`} belum lengkap (nama dan bahan wajib diisi).`);
+      return;
+    }
+
+    if (metodeBayar === 'qris' && !qrisTersedia) {
+      setErr('Pembayaran QRIS belum tersedia. Silakan pilih Bayar di Kasir atau hubungi kasir.');
       return;
     }
 
@@ -108,6 +118,7 @@ export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, 
         })),
       })),
       catatan,
+      metode_bayar: metodeBayar,
     };
     if (cart.editKode) payload.edit_kode = cart.editKode;
 
@@ -120,11 +131,18 @@ export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, 
       const data = await res.json();
       if (data.ok) {
         localStorage.removeItem(CART_KEY);
-        window.location.href = `/sukses/${encodeURIComponent(data.kode)}`;
+        window.location.href = data.redirect_url || `/sukses/${encodeURIComponent(data.kode)}`;
       } else {
+        reportClientEvent({
+          event: res.status === 409 ? 'checkout_conflict' : 'checkout_fail',
+          surface: 'checkout',
+          status: res.status,
+          kode: kodeAman(data.kode),
+        });
         setErr(data.message || 'Gagal mengirim pesanan.');
       }
     } catch {
+      reportClientEvent({ event: 'checkout_fail', surface: 'checkout', status: 0, kode: 'network' });
       setErr('Terjadi kesalahan koneksi.');
     }
     setLoading(false);
@@ -135,7 +153,7 @@ export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, 
     ? 'Bawa Pulang (QR Kasir)'
     : lockedTipe === 'dine-in'
       ? `Makan di Tempat • ${modeLabel(tipe, meja, true)} (QR Meja)`
-      : (tipe === 'takeaway' ? 'Bawa Pulang' : (meja ? `Makan di Tempat • ${modeLabel(tipe, meja, Boolean(qr))}` : 'Scan QR Meja'));
+      : (tipe === 'takeaway' ? 'Bawa Pulang' : (meja ? `Makan di Tempat • ${modeLabel(tipe, meja, Boolean(qr))}` : 'Pindai QR Meja'));
 
   return (
     <AppLayout>
@@ -200,13 +218,69 @@ export default function Checkout({ nama, panggilan, qr, lockedTipe, tipe, meja, 
             <label className="form-label fw-semibold">Catatan (opsional)</label>
             <input className="form-control" value={catatan} onChange={(e) => setCatatan(e.target.value)} maxLength={255} placeholder="Contoh: jangan pakai bawang" />
           </div>
-          <div className="alert alert-warning py-2">Pembayaran dilakukan <strong>tunai di kasir</strong> setelah pesanan dibuat.</div>
-          {err && <div className="alert alert-danger">{err}</div>}
+
+          <fieldset className="mb-3">
+            <legend className="form-label fw-semibold fs-6 mb-2">Pilih Metode Pembayaran</legend>
+            <div className="checkout-pay-options">
+              <label className={`checkout-pay-option${metodeBayar === 'tunai' ? ' is-selected' : ''}`}>
+                <input
+                  type="radio"
+                  name="metode_bayar"
+                  value="tunai"
+                  checked={metodeBayar === 'tunai'}
+                  onChange={() => { setMetodeBayar('tunai'); setErr(''); }}
+                />
+                <span className="checkout-pay-icon"><i className="bi bi-cash-coin" aria-hidden="true"></i></span>
+                <span className="checkout-pay-copy">
+                  <strong>Bayar di Kasir</strong>
+                  <small>Bayar tunai di kasir setelah pesanan dibuat dan dibawa ke kasir.</small>
+                </span>
+              </label>
+              <label className={`checkout-pay-option${metodeBayar === 'qris' ? ' is-selected' : ''}${!qrisTersedia ? ' is-disabled' : ''}`}>
+                <input
+                  type="radio"
+                  name="metode_bayar"
+                  value="qris"
+                  checked={metodeBayar === 'qris'}
+                  disabled={!qrisTersedia}
+                  onChange={() => { setMetodeBayar('qris'); setErr(''); }}
+                />
+                <span className="checkout-pay-icon"><i className="bi bi-qr-code" aria-hidden="true"></i></span>
+                <span className="checkout-pay-copy">
+                  <strong>QRIS</strong>
+                  <small>
+                    {qrisTersedia
+                      ? 'Pindai gambar QRIS lalu tunggu verifikasi kasir sebelum pesanan diproses.'
+                      : 'Pembayaran QRIS belum tersedia saat ini.'}
+                  </small>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          {metodeBayar === 'tunai' && (
+            <div className="alert alert-warning py-2">
+              Pembayaran dilakukan <strong>tunai di kasir</strong> setelah pesanan dibuat. Status pesanan menunggu konfirmasi kasir.
+            </div>
+          )}
+
+          {metodeBayar === 'qris' && qrisTersedia && (
+            <div className="alert alert-info py-2" aria-live="polite">
+              <div className="fw-semibold mb-1"><i className="bi bi-qr-code-scan me-1" aria-hidden="true"></i>Pembayaran QRIS</div>
+              <div className="small">
+                Gambar QRIS akan ditampilkan pada halaman berikutnya setelah Anda menekan <strong>Buat Pesanan</strong>.
+                Pesanan akan dibuat dengan status <strong>menunggu verifikasi kasir</strong> dan belum diproses sebelum kasir mengonfirmasi pembayaran.
+              </div>
+            </div>
+          )}
+
+          {err && <div className="alert alert-danger" role="alert">{err}</div>}
           <button className="btn btn-brand btn-lg w-100" disabled={loading || !cart || baris.length === 0} onClick={submit}>
-            {loading ? 'Mengirim…' : (editKode ? 'Simpan Perubahan' : 'Pesan Sekarang')}
+            {loading ? 'Memproses pesanan…' : (editKode ? 'Simpan Perubahan' : 'Buat Pesanan')}
           </button>
         </div></div>
       </div></div>
+
     </AppLayout>
   );
 }

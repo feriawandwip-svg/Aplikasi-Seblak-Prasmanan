@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ReorderKategoriRequest;
 use App\Models\Kategori;
 use App\Models\Kuah;
 use App\Models\Meja;
 use App\Models\MenuItem;
 use App\Services\MenuKatalog;
+use App\Support\StaffAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -29,9 +31,14 @@ class StokController extends Controller
         ]);
     }
 
-    private function guard(Request $request)
+    /**
+     * Otorisasi server-side eksplisit untuk seluruh mutasi stok/kategori/meja.
+     * Route `staff.auth:kasir,admin` sudah memblokir peran lain, tetapi penjagaan
+     * ini memastikan controller tidak pernah bergantung pada penyembunyian UI.
+     */
+    private function guard(Request $request): void
     {
-        // Setelah role pemilik disatukan ke admin, seluruh staf memiliki akses penuh.
+        StaffAccess::authorize($request, ['kasir', 'admin'], 'stok');
     }
 
     public function storeKategori(Request $request)
@@ -60,15 +67,10 @@ class StokController extends Controller
     /**
      * Simpan urutan kategori baru (drag-and-drop / tombol panah) dalam satu transaksi.
      */
-    public function reorderKategori(Request $request)
+    public function reorderKategori(ReorderKategoriRequest $request)
     {
         $this->guard($request);
-        $data = $request->validate([
-            'ids' => ['required', 'array', 'min:1'],
-            'ids.*' => ['integer', 'distinct', 'exists:kategori,id'],
-        ]);
-
-        $ids = array_values(array_map('intval', $data['ids']));
+        $ids = array_values(array_map('intval', $request->validated('ids')));
         $existing = Kategori::orderBy('urutan')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         // Pastikan hanya ID kategori yang valid; kategori yang tidak ikut dikirim

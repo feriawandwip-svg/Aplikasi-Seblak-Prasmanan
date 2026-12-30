@@ -123,7 +123,7 @@ class KasirDashboardTest extends TestCase
             $this->assertSame('Sari', $order['nama_pelanggan']);
             $this->assertSame(4, (int) $order['no_meja']);
             $this->assertSame('kuah', $order['jenis_seblak']);
-            $this->assertSame('gurih-manis', $order['rasa']);
+            $this->assertArrayNotHasKey('rasa', $order);
             $this->assertSame(3, (int) $order['level']);
             $this->assertSame('Ceker Ayam', $order['details'][0]['nama_barang']);
             $this->assertSame(2, (int) $order['details'][0]['qty']);

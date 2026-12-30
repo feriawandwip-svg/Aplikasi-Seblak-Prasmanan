@@ -206,12 +206,12 @@ class MultiPersonOrderTest extends TestCase
             'orang' => [
                 [
                     'nama' => 'Budi', 'kuah_id' => 1, 'level' => 2,
-                    'jenis_seblak' => 'nyemek', 'rasa' => 'gurih',
+                    'jenis_seblak' => 'nyemek',
                     'items' => [['id' => 1, 'qty' => 2]],
                 ],
                 [
                     'nama' => 'Ani', 'kuah_id' => 2, 'level' => 4,
-                    'jenis_seblak' => 'kuah', 'rasa' => 'pedas-manis',
+                    'jenis_seblak' => 'kuah',
                     'items' => [['id' => 2, 'qty' => 1, 'catatan' => 'Tanpa sawi']],
                 ],
             ],
@@ -454,7 +454,7 @@ class MultiPersonOrderTest extends TestCase
                 ->where('pesanan.racikan.0.details.0.nama_barang', MenuItem::findOrFail(1)->nama));
     }
 
-    public function test_order_can_be_placed_without_kuah_and_rasa_and_edited_safely(): void
+    public function test_order_can_be_placed_without_kuah_and_edited_safely(): void
     {
         $this->post(route('customer.start'), [
             'tipe' => 'dine-in', 'meja' => 4, 'orang' => ['Budi', 'Ani'],
@@ -487,7 +487,8 @@ class MultiPersonOrderTest extends TestCase
                 ->component('Customer/Menu')
                 ->where('editData.kode', $kode)
                 ->where('editData.orang.0.kuahId', null)
-                ->where('editData.orang.0.rasa', null));
+                ->missing('editData.rasa')
+                ->missing('editData.orang.0.rasa'));
 
         $this->postJson(route('customer.order.store'), [
             'edit_kode' => $kode,

@@ -1,11 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 
-const DEMO_ACCOUNTS = [
-  { role: 'Kasir', username: 'kasir', password: 'kasir123' },
-  { role: 'Admin', username: 'admin', password: 'admin123' },
-];
-
 function Chili({ className }) {
   return (
     <svg className={className} viewBox="0 0 64 64" fill="none" aria-hidden="true">
@@ -148,7 +143,7 @@ function StaffCrew() {
   );
 }
 
-export default function Login({ sesiAktif }) {
+export default function Login({ sesiAktif, demoAkun = [] }) {
   const { data, setData, post, processing, errors } = useForm({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [showResetHint, setShowResetHint] = useState(false);
@@ -289,25 +284,27 @@ export default function Login({ sesiAktif }) {
                   </button>
                 </form>
 
-                <div className="login-demo">
-                  <div className="d-flex justify-content-between align-items-baseline gap-2">
-                    <span className="login-demo-title">Akun Demo</span>
-                    <span className="login-demo-note">klik untuk isi otomatis</span>
+                {demoAkun.length > 0 && (
+                  <div className="login-demo">
+                    <div className="d-flex justify-content-between align-items-baseline gap-2">
+                      <span className="login-demo-title">Akun Uji Coba</span>
+                      <span className="login-demo-note">klik untuk mengisi otomatis</span>
+                    </div>
+                    <div className="login-demo-list">
+                      {demoAkun.map((akun) => (
+                        <button
+                          key={akun.username}
+                          type="button"
+                          className="login-demo-row"
+                          onClick={() => fillDemo(akun)}
+                        >
+                          <span className="login-demo-role">{akun.role}</span>
+                          <span className="login-demo-cred">{akun.username} / {akun.password}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="login-demo-list">
-                    {DEMO_ACCOUNTS.map((akun) => (
-                      <button
-                        key={akun.username}
-                        type="button"
-                        className="login-demo-row"
-                        onClick={() => fillDemo(akun)}
-                      >
-                        <span className="login-demo-role">{akun.role}</span>
-                        <span className="login-demo-cred">{akun.username} / {akun.password}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                )}
               </div>
             </div>
           </div>

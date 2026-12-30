@@ -34,7 +34,7 @@ class HandleInertiaRequests extends Middleware
 
         // Katalog pelanggan tidak boleh disimpan cache browser agar perubahan
         // dari /stok langsung tampil saat /menu dibuka atau di-refresh.
-        if ($request->is('menu', 'checkout', 'stok')) {
+        if ($request->is('menu', 'checkout', 'stok', 'owner/qris')) {
             $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
         }
 
@@ -62,6 +62,8 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
                 'welcome' => fn () => $request->session()->get('welcome'),
             ],
+            // Hanya flag boolean; tidak ada kredensial/data sensitif yang dibagikan.
+            'telemetryEnabled' => fn () => (bool) config('telemetry.enabled', false),
         ];
     }
 }

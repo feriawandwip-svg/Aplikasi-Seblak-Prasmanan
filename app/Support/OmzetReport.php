@@ -209,15 +209,16 @@ class OmzetReport
     }
 
     /**
-     * Rekap ringkas 6 bulan terakhir untuk dasbor kasir.
+     * Rekap ringkas N bulan terakhir untuk dasbor kasir dan grafik omzet.
      *
      * @return Collection<int, array{bulan: string, omzet: float, transaksi: int}>
      */
-    public static function rekapBulananTerakhir(int $jumlahBulan = 6): Collection
+    public static function rekapBulananTerakhir(int $jumlahBulan = 6, string $q = ''): Collection
     {
         $mulai = now()->copy()->subMonths($jumlahBulan - 1)->startOfMonth()->startOfDay();
-        $rows = self::sah()
-            ->whereBetween('dibuat_pada', [$mulai, now()->copy()->endOfDay()])
+        $akhir = now()->copy()->endOfDay();
+        $rows = ($q === '' ? self::sah() : self::sahRentang($mulai, $akhir, $q))
+            ->whereBetween('dibuat_pada', [$mulai, $akhir])
             ->get(['dibuat_pada', 'tot_harga'])
             ->groupBy(fn ($pesanan) => $pesanan->dibuat_pada->format('Y-m'));
 
@@ -232,6 +233,58 @@ class OmzetReport
                 'transaksi' => $bulanan->count(),
             ];
         })->values();
+    }
+
+    /**
+     * Rekap omzet per hari pada rentang tanggal inklusif, dipakai grafik
+     * tren periode cepat (7/30 hari) maupun filter rentang khusus.
+     *
+     * @return Collection<int, array{tanggal: string, kunci: string, label: string, omzet: float, transaksi: int}>
+     */
+    public static function rekapRentangHarian(CarbonInterface $mulai, CarbonInterface $akhir, string $q = ''): Collection
+    {
+        $awal = $mulai->copy()->startOfDay();
+        $batas = $akhir->copy()->endOfDay();
+        $rows = self::sahRentang($awal, $batas, $q)
+            ->get(['dibuat_pada', 'tot_harga'])
+            ->groupBy(fn ($pesanan) => $pesanan->dibuat_pada->toDateString());
+
+        $hasil = [];
+        $hari = $awal->copy();
+        while ($hari->lessThanOrEqualTo($batas)) {
+            $tanggal = $hari->toDateString();
+            $harian = $rows->get($tanggal, collect());
+            $hasil[] = [
+                'tanggal' => $tanggal,
+                'kunci' => $tanggal,
+                'label' => $hari->format('d/m'),
+                'omzet' => (float) $harian->sum('tot_harga'),
+                'transaksi' => $harian->count(),
+            ];
+            $hari->addDay();
+        }
+
+        return collect($hasil);
+    }
+
+    /**
+     * Daftar transaksi terbaru (semua status pembayaran) untuk tabel
+     * "Transaksi Terakhir" pada dasbor omzet. Transaksi batal tetap tampil
+     * dengan statusnya, tetapi tidak ikut dihitung sebagai omzet sah.
+     *
+     * @return Collection<int, Pesanan>
+     */
+    public static function transaksiTerbaru(CarbonInterface $mulai, CarbonInterface $akhir, string $q = '', int $limit = 10): Collection
+    {
+        return self::saring(
+            Pesanan::query()->whereBetween('dibuat_pada', [$mulai, $akhir]),
+            $q,
+        )
+            ->with(['details', 'kuah', 'kasir', 'racikan.kuah', 'racikan.details'])
+            ->orderByDesc('dibuat_pada')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
     }
 
     /**
@@ -336,17 +389,18 @@ class OmzetReport
      *
      * @return array{omzet: float, transaksi: int, porsi: int, varian: int, rata_rata: float}
      */
-    public static function ringkasanPeriode(?CarbonInterface $mulai = null, ?CarbonInterface $akhir = null): array
+    public static function ringkasanPeriode(?CarbonInterface $mulai = null, ?CarbonInterface $akhir = null, string $q = ''): array
     {
         $pesanan = self::sah();
         if ($mulai !== null && $akhir !== null) {
             $pesanan->whereBetween('dibuat_pada', [$mulai, $akhir]);
         }
+        $pesanan = self::saring($pesanan, $q);
 
         $omzet = (float) (clone $pesanan)->sum('tot_harga');
         $transaksi = (int) (clone $pesanan)->count();
-        $porsi = (int) self::detailSah($mulai, $akhir)->sum('d.qty');
-        $varian = (int) self::detailSah($mulai, $akhir)->distinct()->count('d.nama_barang');
+        $porsi = (int) self::detailSah($mulai, $akhir, $q)->sum('d.qty');
+        $varian = (int) self::detailSah($mulai, $akhir, $q)->distinct()->count('d.nama_barang');
 
         return [
             'omzet' => $omzet,
@@ -381,48 +435,45 @@ class OmzetReport
     }
 
     /**
-     * Kuah terlaris. `total` adalah jumlah pesanan, `omzet` kontribusi harga kuah.
+     * Jenis seblak / kuah terlaris (Nyemek, Kuah Biasa, Kuah Banyak) berdasarkan
+     * jumlah pesanan. Nilai lama/NULL ditampilkan sebagai "Belum tercatat (lama)"
+     * agar histori transaksi tetap aman dihitung.
      *
      * @return Collection<int, array{nama: string, total: int, omzet: float}>
      */
-    public static function kuahTerlaris(?CarbonInterface $mulai = null, ?CarbonInterface $akhir = null, int $limit = 8): Collection
+    public static function jenisSeblakTerlaris(?CarbonInterface $mulai = null, ?CarbonInterface $akhir = null, int $limit = 8): Collection
     {
-        return self::pesananSah($mulai, $akhir)
-            ->leftJoin('kuah as k', 'k.id', '=', 'p.id_kuah')
-            ->selectRaw("COALESCE(k.nama, 'Tanpa kuah') as nama, COUNT(*) as total, SUM(p.harga_kuah) as omzet")
-            ->groupBy('k.nama')
-            ->orderByDesc('total')
-            ->orderByDesc('omzet')
-            ->limit($limit)
-            ->get()
-            ->map(fn ($row) => [
-                'nama' => (string) $row->nama,
-                'total' => (int) $row->total,
-                'omzet' => (float) $row->omzet,
-            ])
-            ->values();
-    }
+        $labels = [
+            'nyemek' => 'Nyemek',
+            'kuah' => 'Kuah Biasa',
+            'kuah_banyak' => 'Kuah Banyak',
+        ];
 
-    /**
-     * Rasa terlaris berdasarkan jumlah pesanan pada transaksi sah.
-     *
-     * @return Collection<int, array{nama: string, total: int, omzet: float}>
-     */
-    public static function rasaTerlaris(?CarbonInterface $mulai = null, ?CarbonInterface $akhir = null, int $limit = 8): Collection
-    {
-        return self::pesananSah($mulai, $akhir)
-            ->selectRaw("COALESCE(NULLIF(p.rasa, ''), 'Belum tercatat') as nama, COUNT(*) as total, SUM(p.tot_harga) as omzet")
-            ->groupBy('p.rasa')
+        $rows = self::pesananSah($mulai, $akhir)
+            ->selectRaw("COALESCE(NULLIF(p.jenis_seblak, ''), '__lama__') as nama, COUNT(*) as total, SUM(p.tot_harga) as omzet")
+            ->groupBy('p.jenis_seblak')
             ->orderByDesc('total')
             ->orderByDesc('omzet')
             ->limit($limit)
-            ->get()
-            ->map(fn ($row) => [
-                'nama' => (string) $row->nama,
+            ->get();
+
+        return $rows->map(function ($row) use ($labels) {
+            $nama = (string) $row->nama;
+            if ($nama === '__lama__') {
+                $label = 'Belum tercatat (lama)';
+            } elseif (isset($labels[$nama])) {
+                $label = $labels[$nama];
+            } else {
+                // Data lama tak dikenal (mis. nilai historis): tampilkan rapi, tetap dihitung.
+                $label = trim($nama) !== '' ? ucwords(str_replace(['_', '-'], ' ', $nama)).' (lama)' : 'Belum tercatat (lama)';
+            }
+
+            return [
+                'nama' => $label,
                 'total' => (int) $row->total,
                 'omzet' => (float) $row->omzet,
-            ])
-            ->values();
+            ];
+        })->values();
     }
 
     /**
@@ -450,10 +501,37 @@ class OmzetReport
     /**
      * Query detail pesanan yang hanya berasal dari transaksi sah.
      */
-    private static function detailSah(?CarbonInterface $mulai, ?CarbonInterface $akhir): QueryBuilder
+    private static function detailSah(?CarbonInterface $mulai, ?CarbonInterface $akhir, string $q = ''): QueryBuilder
     {
-        return self::pesananSah($mulai, $akhir)
-            ->join('pesanan_detail as d', 'd.id_pesanan', '=', 'p.id');
+        $query = self::saringQuery(self::pesananSah($mulai, $akhir), $q);
+
+        return $query->join('pesanan_detail as d', 'd.id_pesanan', '=', 'p.id');
+    }
+
+    /**
+     * Pencarian cepat untuk query agregat ber-alias tabel `p`.
+     */
+    private static function saringQuery(QueryBuilder $query, string $q): QueryBuilder
+    {
+        $q = trim($q);
+        if ($q === '') {
+            return $query;
+        }
+
+        $like = '%'.addcslashes($q, '%_\\').'%';
+
+        return $query->where(function (QueryBuilder $w) use ($q, $like) {
+            $w->where('p.kode', 'like', $like)
+                ->orWhere('p.nama_pelanggan', 'like', $like)
+                ->orWhere('p.no_meja', 'like', $like)
+                ->orWhere('p.tipe', 'like', $like)
+                ->orWhere('p.metode_bayar', 'like', $like)
+                ->orWhere('p.approved_by_name', 'like', $like);
+
+            if (ctype_digit($q)) {
+                $w->orWhere('p.id', (int) $q);
+            }
+        });
     }
 
     /**

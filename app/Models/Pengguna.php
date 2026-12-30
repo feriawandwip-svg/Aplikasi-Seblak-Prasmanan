@@ -10,7 +10,10 @@ class Pengguna extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['kode_karyawan', 'nama', 'kontak', 'bagian_id', 'username', 'password', 'role', 'aktif'];
+    protected $fillable = [
+        'kode_karyawan', 'nama', 'kontak', 'tanggal_masuk', 'alamat', 'catatan',
+        'bagian_id', 'username', 'password', 'role', 'aktif',
+    ];
 
     protected $hidden = ['password'];
 

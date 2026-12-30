@@ -60,10 +60,10 @@ export default function CustomerProfileForm({
     ? (terkunci ? 'Bawa Pulang (QR Kasir)' : 'Bawa Pulang')
     : mejaKirim
       ? `Makan di Tempat • ${mejaLabel(mejaKirim)}${terkunci ? ' (QR Meja)' : ''}`
-      : (terkunci ? 'Makan di Tempat • Tanpa Meja (QR)' : 'Scan QR Meja');
+      : (terkunci ? 'Makan di Tempat • Tanpa Meja (QR)' : 'Pindai QR Meja');
   const statusSource = terkunci
     ? (scan?.sumber || 'terkunci dari QR')
-    : (dariScan ? 'hasil scan QR' : (meja ? 'dari sesi' : 'nomor meja otomatis'));
+    : (dariScan ? 'hasil pindai QR' : (meja ? 'dari sesi' : 'nomor meja otomatis'));
 
   const ubahJumlah = (delta) => {
     const berikut = Math.min(MAKS_ORANG, Math.max(1, jumlah + delta));

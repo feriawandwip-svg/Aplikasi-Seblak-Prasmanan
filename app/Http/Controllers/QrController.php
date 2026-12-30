@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Meja;
+use App\Support\StaffAccess;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -94,6 +95,6 @@ class QrController extends Controller
 
     private function guard(Request $request): void
     {
-        // Setelah role pemilik disatukan ke admin, seluruh staf memiliki akses penuh.
+        StaffAccess::authorize($request, ['kasir', 'admin'], 'qr');
     }
 }

@@ -1,14 +1,37 @@
 import { Head, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import StaffLayout from '../../../Layouts/StaffLayout';
-import { labelStatusPembayaran, labelStatusPesanan, labelTipePesanan, jenisSeblakLabel as jenisLabel, levelLabel, rasaLabel } from '../../../labels';
+import { labelStatusPembayaran, labelStatusPesanan, labelTipePesanan, jenisSeblakLabel as jenisLabel, levelLabel } from '../../../labels';
+
+const AKSI_SISTEM = {
+  login: 'Masuk',
+  logout: 'Keluar',
+  change_password: 'Ubah Kata Sandi',
+  create: 'Tambah',
+  update: 'Ubah',
+  delete: 'Hapus',
+  activate: 'Aktifkan',
+  deactivate: 'Nonaktifkan',
+  approve_order: 'Setujui Pesanan',
+  cancel_order: 'Batalkan Pesanan',
+  finish_order: 'Selesaikan Pesanan',
+};
+const MODUL_SISTEM = {
+  auth: 'Autentikasi',
+  bagian: 'Bagian',
+  karyawan: 'Karyawan',
+  pesanan: 'Pesanan',
+  qris_kasir: 'QRIS Kasir',
+};
+const labelAksi = (aksi) => AKSI_SISTEM[aksi] || aksi || '-';
+const labelModul = (modul) => MODUL_SISTEM[modul] || modul || '-';
 
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
 const fmtDateTime = (value) => { const d = new Date(value); return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('id-ID', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' }); };
 const fmtTime = (value) => { const d = new Date(value); return Number.isNaN(d.getTime()) ? '-' : d.toLocaleTimeString('id-ID', { hour:'2-digit', minute:'2-digit' }); };
 const racikanDari = (o) => {
   if (Array.isArray(o?.racikan) && o.racikan.length) return o.racikan;
-  return [{ id:`lama-${o?.id}`, nama_orang:o?.nama_pelanggan, jenis_seblak:o?.jenis_seblak, kuah:o?.kuah, level:o?.level, rasa:o?.rasa, harga_subtotal:o?.harga_subtotal, harga_kuah:o?.harga_kuah, surcharge_level:o?.surcharge_level, tot_harga:o?.tot_harga, catatan:null, details:o?.details || [] }];
+  return [{ id:`lama-${o?.id}`, nama_orang:o?.nama_pelanggan, jenis_seblak:o?.jenis_seblak, kuah:o?.kuah, level:o?.level, harga_subtotal:o?.harga_subtotal, harga_kuah:o?.harga_kuah, surcharge_level:o?.surcharge_level, tot_harga:o?.tot_harga, catatan:null, details:o?.details || [] }];
 };
 
 function OrderModal({ order, onClose }) {
@@ -42,9 +65,7 @@ function OrderModal({ order, onClose }) {
               <div className="kasir-person-head"><span className="kasir-person-name"><i className="bi bi-person-circle" aria-hidden="true"></i>{r.nama_orang || `Orang ${idx+1}`}</span><span className="kasir-person-total">{rp(r.tot_harga)}</span></div>
               <div className="kasir-recipe-grid">
                 <div className="kasir-recipe"><span>Jenis Seblak</span><strong>{jenisLabel(r.jenis_seblak)}</strong></div>
-                <div className="kasir-recipe"><span>Jenis Kuah</span><strong>{r.kuah?.nama || '-'}</strong></div>
-                <div className="kasir-recipe"><span>Rasa</span><strong>{rasaLabel(r.rasa)}</strong></div>
-                <div className="kasir-recipe is-level"><span>Level Pedas</span><strong><i className="bi bi-fire me-1" aria-hidden="true"></i>L{r.level} - {levelLabel(r.level)}</strong></div>
+                <div className="kasir-recipe is-level"><span>Level Pedas</span><strong><i className="bi bi-fire me-1" aria-hidden="true"></i>Lvl {r.level} - {levelLabel(r.level)}</strong></div>
               </div>
               <div className="kasir-toppings">
                 <div className="kasir-block-label"><i className="bi bi-basket" aria-hidden="true"></i>Topping ({(r.details||[]).length})</div>
@@ -78,8 +99,8 @@ export default function History({ staf, filters, kasirOptions = [], approvals = 
   };
 
   return (
-    <StaffLayout title="History Sistem" breadcrumb={[{ label: 'Dasbor', href: '/kasir' }, { label: 'History Sistem' }]}>
-      <Head title="History Sistem" />
+    <StaffLayout title="Riwayat Sistem" breadcrumb={[{ label: 'Dasbor', href: '/kasir' }, { label: 'Riwayat Sistem' }]}>
+      <Head title="Riwayat Sistem" />
       <div className="sb-page-sub">
         <span className="sb-page-sub-item"><i className="bi bi-clock-history" aria-hidden="true"></i>Riwayat persetujuan pesanan dan log sistem.</span>
         <span className="sb-page-sub-item sb-page-sub-muted"><i className="bi bi-shield-lock" aria-hidden="true"></i>Khusus admin</span>
@@ -87,11 +108,11 @@ export default function History({ staf, filters, kasirOptions = [], approvals = 
 
       <div className="card sb-panel">
         <div className="card-header sb-panel-header">
-          <div className="sb-panel-title"><i className="bi bi-journal-text" aria-hidden="true"></i><span>History</span></div>
+          <div className="sb-panel-title"><i className="bi bi-journal-text" aria-hidden="true"></i><span>Riwayat</span></div>
           <div className="sb-panel-meta">
             <div className="d-inline-flex gap-2">
               <button type="button" className={`sb-filter-btn${form.tab === 'persetujuan' ? ' is-active' : ''}`} onClick={() => apply({ tab: 'persetujuan' })}><i className="bi bi-check2-square" aria-hidden="true"></i><span>Persetujuan Pesanan</span></button>
-              <button type="button" className={`sb-filter-btn${form.tab === 'sistem' ? ' is-active' : ''}`} onClick={() => apply({ tab: 'sistem' })}><i className="bi bi-activity" aria-hidden="true"></i><span>Log Sistem</span></button>
+              <button type="button" className={`sb-filter-btn${form.tab === 'sistem' ? ' is-active' : ''}`} onClick={() => apply({ tab: 'sistem' })}><i className="bi bi-activity" aria-hidden="true"></i><span>Catatan Sistem</span></button>
             </div>
           </div>
         </div>
@@ -124,7 +145,7 @@ export default function History({ staf, filters, kasirOptions = [], approvals = 
           {form.tab === 'persetujuan' ? (
             <div className="table-responsive sb-table-wrap">
               <table className="table table-bordered table-hover align-middle sb-table mb-0">
-                <thead><tr><th>Jam Setuju</th><th>Kode / Invoice</th><th>Pelanggan</th><th>Tipe</th><th className="text-end">Total</th><th>Kasir Penyetuju</th><th>Status</th></tr></thead>
+                <thead><tr><th>Jam Setuju</th><th>Kode Pesanan</th><th>Pelanggan</th><th>Tipe</th><th className="text-end">Total</th><th>Kasir Penyetuju</th><th>Status</th></tr></thead>
                 <tbody>
                   {approvals.length === 0 ? <tr><td colSpan="7" className="text-center text-secondary py-4">Belum ada persetujuan pada filter ini.</td></tr> : approvals.map((o) => (
                     <tr key={o.id} className="kasir-row" style={{ cursor: 'pointer' }} onClick={() => openDetail(o.id)}>
@@ -143,15 +164,15 @@ export default function History({ staf, filters, kasirOptions = [], approvals = 
           ) : (
             <div className="table-responsive sb-table-wrap">
               <table className="table table-bordered table-hover align-middle sb-table mb-0">
-                <thead><tr><th>Waktu</th><th>User</th><th>Role</th><th>Aksi</th><th>Modul</th><th>Keterangan</th></tr></thead>
+                <thead><tr><th>Waktu</th><th>Pengguna</th><th>Peran</th><th>Aksi</th><th>Modul</th><th>Keterangan</th></tr></thead>
                 <tbody>
-                  {sistem.length === 0 ? <tr><td colSpan="6" className="text-center text-secondary py-4">Belum ada log sistem pada tanggal ini.</td></tr> : sistem.map((r) => (
+                  {sistem.length === 0 ? <tr><td colSpan="6" className="text-center text-secondary py-4">Belum ada catatan sistem pada tanggal ini.</td></tr> : sistem.map((r) => (
                     <tr key={r.id}>
                       <td>{fmtDateTime(r.waktu)}</td>
                       <td>{r.user_name || '-'}</td>
                       <td>{r.role || '-'}</td>
-                      <td><code>{r.aksi}</code></td>
-                      <td>{r.modul}</td>
+                      <td>{labelAksi(r.aksi)}</td>
+                      <td>{labelModul(r.modul)}</td>
                       <td>{r.keterangan || '-'}</td>
                     </tr>
                   ))}

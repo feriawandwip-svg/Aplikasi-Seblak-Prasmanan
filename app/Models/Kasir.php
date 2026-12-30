@@ -10,12 +10,17 @@ class Kasir extends Model
 
     public $timestamps = false;
 
-    protected $fillable = ['kode_karyawan', 'nama_kasir', 'kontak', 'bagian_id', 'username', 'password', 'aktif'];
+    protected $fillable = [
+        'kode_karyawan', 'nama_kasir', 'kontak', 'tanggal_masuk', 'tanggal_resign', 'alamat', 'catatan', 'alasan_resign',
+        'bagian_id', 'username', 'password', 'aktif',
+    ];
 
     protected $hidden = ['password'];
 
     protected $casts = [
         'aktif' => 'boolean',
+        'tanggal_masuk' => 'date',
+        'tanggal_resign' => 'date',
     ];
 
     public function bagian()

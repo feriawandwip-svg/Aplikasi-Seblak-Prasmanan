@@ -6,6 +6,7 @@ import ToppingName from '../../Components/ToppingName';
 import { fotoMenuSrc } from '../../config/fotoMenu';
 import { KATALOG_KEY } from '../../config/katalog';
 import { LEVEL_LABELS, levelLabel, modeLabel } from '../../labels';
+import { reportClientEvent } from '../../telemetry';
 
 const CART_KEY = 'seblak_cart';
 const KATALOG_REFRESH_MS = 8000;
@@ -22,9 +23,8 @@ const SPICE_COLORS = [
   'var(--sp-level-3)',
   'var(--sp-level-4)',
   'var(--sp-level-5)',
-  'var(--sp-level-5)',
 ];
-const SPICE_SHORTS = ['Adem', 'Hangat', 'Manja', 'Galak', 'Bencana', 'Kiamat', 'Anomali'];
+const SPICE_SHORTS = ['Adem', 'Hangat', 'Manja', 'Galak', 'Bencana', 'Kiamat'];
 const SPICE_LEVELS = LEVEL_LABELS.map((label, i) => ({
   label,
   short: SPICE_SHORTS[i] || `L${i}`,
@@ -35,7 +35,7 @@ const SPICE_LEVELS = LEVEL_LABELS.map((label, i) => ({
 // tetap menjadi nilai lama yang kini ditampilkan sebagai "Kuah Biasa".
 const JENIS_SEBLAK = [
   { id: 'nyemek', nama: 'Nyemek', desc: 'Kuah kental, bumbu meresap', icon: 'bi-fire' },
-  { id: 'kuah', nama: 'Kuah Biasa', desc: 'Kuah pas, gurih hangat', icon: 'bi-cup-hot' },
+  { id: 'kuah', nama: 'Kuah Biasa', desc: 'Kuah pas, hangat nikmat', icon: 'bi-cup-hot' },
   { id: 'kuah_banyak', nama: 'Kuah Banyak', desc: 'Kuah melimpah', icon: 'bi-bowl-hot' },
 ];
 
@@ -384,6 +384,7 @@ export default function Menu({
   // harga/nama/stok/foto/kategori langsung tampil tanpa reload halaman.
   const [katalog, setKatalog] = useState({ kategori: kategori || [], menuFlat: menuFlat || {}, versi: katalogVersi || '' });
   const versiRef = useRef(katalogVersi || '');
+  const pollGagalRef = useRef(false);
   const { kategori: kategoriLive, menuFlat: menuFlatLive } = katalog;
 
   useEffect(() => {
@@ -392,19 +393,36 @@ export default function Menu({
   }, [kategori, menuFlat, katalogVersi]);
 
   const muatKatalog = useCallback(async () => {
+    const sebelumnyaGagal = pollGagalRef.current;
     try {
       const res = await fetch('/api/menu', {
-        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        headers: {
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-Sbl-Poll': '1',
+          'X-Sbl-Versi': versiRef.current || '',
+          'X-Sbl-Retry': sebelumnyaGagal ? '1' : '0',
+        },
         cache: 'no-store',
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        pollGagalRef.current = true;
+        reportClientEvent({ event: 'poll_fail', surface: 'menu_katalog', status: res.status });
+        return;
+      }
       const data = await res.json();
       if (!Array.isArray(data.kategori) || !data.menuFlat) return;
+      if (sebelumnyaGagal) {
+        pollGagalRef.current = false;
+        reportClientEvent({ event: 'poll_retry', surface: 'menu_katalog', status: res.status });
+      }
       if (data.versi && versiRef.current && data.versi === versiRef.current) return;
       versiRef.current = data.versi || '';
       setKatalog({ kategori: data.kategori, menuFlat: data.menuFlat, versi: data.versi || '' });
     } catch {
       // Tetap pakai katalog terakhir bila koneksi sementara terputus.
+      pollGagalRef.current = true;
+      reportClientEvent({ event: 'poll_fail', surface: 'menu_katalog', status: 0 });
     }
   }, []);
 
@@ -1062,7 +1080,7 @@ export default function Menu({
                               className="btn btn-sm btn-link text-secondary p-0 text-decoration-none"
                               onClick={() => setEditItemKey(editItemKey === kunci ? null : kunci)}
                             >
-                              <i className="bi bi-pencil-square me-1"></i>{editItemKey === kunci ? 'Tutup' : 'Edit item'}
+                              <i className="bi bi-pencil-square me-1"></i>{editItemKey === kunci ? 'Tutup' : 'Ubah item'}
                             </button>
                             <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => hapusItem(index, it.id)}>
                               <i className="bi bi-trash me-1"></i>Hapus

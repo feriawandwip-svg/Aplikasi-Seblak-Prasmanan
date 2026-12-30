@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Pesanan;
 use App\Support\OmzetReport;
+use App\Support\StaffAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
@@ -13,7 +15,9 @@ class OmzetController extends Controller
 
     public function index(Request $request)
     {
-        $staf = $request->attributes->get('staf');
+        // Drill-down grafik omzet (query tanggal/bulan/halaman/q) hanya dapat
+        // diakses peran kasir/admin; ditegakkan juga di sisi server, bukan UI.
+        $staf = StaffAccess::authorize($request, ['kasir', 'admin'], 'omzet.drilldown');
 
         $tanggal = $this->tanggalFilter($request->query('tanggal'));
         $bulan = $this->bulanFilter($request->query('bulan'));
@@ -55,12 +59,48 @@ class OmzetController extends Controller
             $mode = 'bulanan';
         }
 
-        $mulai = $mode === 'bulanan'
-            ? $bulan->copy()->startOfMonth()->startOfDay()
-            : $tanggal->copy()->startOfDay();
-        $akhir = $mode === 'bulanan'
-            ? $bulan->copy()->endOfMonth()->endOfDay()
-            : $tanggal->copy()->endOfDay();
+        // Filter cepat dasbor: Hari Ini, 7 Hari, 30 Hari. Bila pengguna
+        // memilih tanggal/bulan/pencarian manual, periode menjadi kustom agar
+        // perilaku filter lama tetap utuh.
+        $periodeInput = $request->query('periode');
+        $quick = in_array($periodeInput, ['hari_ini', '7_hari', '30_hari'], true)
+            ? $periodeInput
+            : null;
+
+        if ($quick === null && $request->query('mode') !== null && $request->query('periode') === null) {
+            $quick = 'kustom';
+        }
+
+        if ($quick === null && $periodeInput === 'kustom') {
+            $quick = 'kustom';
+        }
+
+        if ($quick === null) {
+            $punyaFilterKustom = $tanggalEksplisit || $bulanEksplisit || $q !== '';
+            $quick = $punyaFilterKustom ? 'kustom' : 'hari_ini';
+        }
+
+        if ($quick === 'hari_ini') {
+            $tanggal = now()->startOfDay();
+            $bulan = $tanggal->copy()->startOfMonth();
+            $mode = 'harian';
+            $mulai = $tanggal->copy()->startOfDay();
+            $akhir = $tanggal->copy()->endOfDay();
+        } elseif ($quick === '7_hari' || $quick === '30_hari') {
+            $jumlahHari = $quick === '7_hari' ? 7 : 30;
+            $tanggal = now()->startOfDay();
+            $bulan = $tanggal->copy()->startOfMonth();
+            $mode = 'harian';
+            $mulai = now()->copy()->subDays($jumlahHari - 1)->startOfDay();
+            $akhir = now()->copy()->endOfDay();
+        } else {
+            $mulai = $mode === 'bulanan'
+                ? $bulan->copy()->startOfMonth()->startOfDay()
+                : $tanggal->copy()->startOfDay();
+            $akhir = $mode === 'bulanan'
+                ? $bulan->copy()->endOfMonth()->endOfDay()
+                : $tanggal->copy()->endOfDay();
+        }
 
         $queryRiwayat = OmzetReport::sahRentang($mulai, $akhir, $q);
         $totalRiwayat = (clone $queryRiwayat)->count();
@@ -78,6 +118,66 @@ class OmzetController extends Controller
             ? OmzetReport::trenBulanan($bulan, $q)
             : OmzetReport::trenHarian($tanggal, $q);
 
+        if ($quick === '7_hari' || $quick === '30_hari') {
+            $titik = OmzetReport::rekapRentangHarian($mulai, $akhir, $q);
+        }
+
+        $ringkasanPeriode = OmzetReport::ringkasanPeriode($mulai, $akhir, $q);
+        $queryPending = Pesanan::query()
+            ->whereBetween('dibuat_pada', [$mulai, $akhir])
+            ->where('status_pembayaran', 'pending')
+            ->where('status_pesanan', '!=', 'batal');
+        if ($q !== '') {
+            $queryPending = OmzetReport::saring($queryPending, $q);
+        }
+        $kpi = [
+            'omzet' => $ringkasanPeriode['omzet'],
+            'transaksi' => $ringkasanPeriode['transaksi'],
+            'porsi' => $ringkasanPeriode['porsi'],
+            'varian' => $ringkasanPeriode['varian'],
+            'rata_rata' => $ringkasanPeriode['rata_rata'],
+            'pending' => (int) (clone $queryPending)->count(),
+            'pending_total' => (float) (clone $queryPending)->sum('tot_harga'),
+        ];
+
+        // Tren harian untuk grafik batang: periode cepat memakai rentang
+        // 7/30 hari, sedangkan mode kustom memakai hari pada bulan terpilih.
+        if ($quick === '7_hari' || $quick === '30_hari') {
+            $trenHarian = OmzetReport::rekapRentangHarian($mulai, $akhir, $q);
+        } elseif ($quick === 'hari_ini') {
+            $awalTren = now()->copy()->subDays(6)->startOfDay();
+            $trenHarian = OmzetReport::rekapRentangHarian($awalTren, now()->copy()->endOfDay(), $q);
+        } else {
+            $trenHarian = OmzetReport::rekapHarian($tanggal, $q)->map(function (array $row) {
+                $kunci = $row['tanggal'];
+
+                return $row + [
+                    'kunci' => $kunci,
+                    'label' => Carbon::parse($kunci)->format('d/m'),
+                ];
+            })->values();
+        }
+
+        $trenBulanan = OmzetReport::rekapBulananTerakhir(12, $q)->map(function (array $row) {
+            $kunci = $row['bulan'];
+
+            return $row + [
+                'kunci' => $kunci,
+                'label' => Carbon::createFromFormat('!Y-m', $kunci)->format('m/Y'),
+            ];
+        })->values();
+
+        $transaksiTerakhir = OmzetReport::transaksiTerbaru($mulai, $akhir, $q, 10);
+
+        $labelPeriode = match ($quick) {
+            'hari_ini' => 'Hari Ini',
+            '7_hari' => '7 Hari Terakhir',
+            '30_hari' => '30 Hari Terakhir',
+            default => $mode === 'bulanan'
+                ? $bulan->translatedFormat('F Y')
+                : $tanggal->translatedFormat('l, d F Y'),
+        };
+
         return Inertia::render('Staff/Omzet', [
             'staf' => $staf,
             'filters' => [
@@ -85,6 +185,7 @@ class OmzetController extends Controller
                 'bulan' => $bulan->format('Y-m'),
                 'q' => $q,
                 'mode' => $mode,
+                'periode' => $quick,
                 'halaman' => $halaman,
             ],
             'hari_ini' => OmzetReport::harian(now()),
@@ -105,14 +206,18 @@ class OmzetController extends Controller
             'grafik_riwayat' => [
                 'mode' => $mode,
                 'kunci' => $mode === 'bulanan' ? $bulan->format('Y-m') : $tanggal->toDateString(),
-                'label' => $mode === 'bulanan'
-                    ? $bulan->translatedFormat('F Y')
-                    : $tanggal->translatedFormat('l, d F Y'),
+                'label' => $labelPeriode,
                 'total_omzet' => (float) $titik->sum('omzet'),
                 'total_transaksi' => (int) $titik->sum('transaksi'),
                 'titik' => $titik->values(),
             ],
             'terlaris' => OmzetReport::terlarisBulan($bulan),
+            'kpi' => $kpi,
+            'ringkasan_periode' => $kpi,
+            'tren_harian' => $trenHarian,
+            'tren_bulanan' => $trenBulanan,
+            'transaksi_terakhir' => $transaksiTerakhir,
+            'label_periode' => $labelPeriode,
         ]);
     }
 

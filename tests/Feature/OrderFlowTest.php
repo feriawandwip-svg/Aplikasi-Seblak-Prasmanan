@@ -42,7 +42,7 @@ class OrderFlowTest extends TestCase
         $this->assertDatabaseCount('pesanan_log', 1);
     }
 
-    public function test_jenis_seblak_and_rasa_are_saved_and_restored_when_editing(): void
+    public function test_jenis_seblak_is_saved_and_restored_when_editing_without_legacy_rasa(): void
     {
         $this->startCustomer();
 
@@ -56,14 +56,25 @@ class OrderFlowTest extends TestCase
 
         $pesanan = Pesanan::firstOrFail();
         $this->assertSame('nyemek', $pesanan->jenis_seblak);
-        $this->assertSame('pedas-manis', $pesanan->rasa);
+        $this->assertNull($pesanan->rasa);
 
         $this->get(route('customer.menu', ['edit' => $response->json('kode')]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Customer/Menu')
                 ->where('editData.jenisSeblak', 'nyemek')
-                ->where('editData.rasa', 'pedas-manis'));
+                ->missing('editData.rasa'));
+
+        $this->postJson(route('customer.order.store'), [
+            'items' => [['id' => 1, 'qty' => 2]],
+            'level' => 2,
+            'jenis_seblak' => 'kuah_banyak',
+            'edit_kode' => $response->json('kode'),
+        ])->assertOk()->assertJson(['ok' => true, 'edit' => true]);
+
+        $pesanan->refresh();
+        $this->assertSame('kuah_banyak', $pesanan->jenis_seblak);
+        $this->assertNull($pesanan->rasa);
     }
 
     public function test_per_item_note_is_saved_and_kept_when_the_order_is_updated(): void

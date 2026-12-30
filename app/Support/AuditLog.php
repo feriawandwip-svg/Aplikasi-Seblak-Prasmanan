@@ -26,6 +26,9 @@ class AuditLog
                 $actor = $request->session()->get('sbl_staf');
             }
 
+            // Jejak audit tidak menyimpan kredensial, token, atau data kontak.
+            $meta = Telemetry::redact($meta);
+
             RiwayatSistem::create([
                 'waktu' => now(),
                 'user_type' => is_array($actor) ? ($actor['table'] ?? null) : null,
@@ -41,8 +44,9 @@ class AuditLog
                 'ip' => $request->ip(),
             ]);
         } catch (\Throwable $e) {
-            // Logging audit tidak boleh memblokir alur utama.
-            report($e);
+            // Logging audit tidak boleh memblokir alur utama; catatan kegagalan
+            // hanya masuk kanal telemetri bila diaktifkan, bukan log default.
+            Telemetry::record('audit.failed', ['aksi' => $aksi, 'exception' => $e::class]);
         }
     }
 }

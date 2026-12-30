@@ -8,13 +8,14 @@ const NAV_GROUPS = [
       { href: '/kasir', label: 'Dasbor Kasir', icon: 'bi-speedometer2', roles: ['kasir', 'admin'] },
       { href: '/omzet', label: 'Omzet', icon: 'bi-graph-up-arrow', roles: ['kasir', 'admin'] },
       { href: '/menu-terlaris', label: 'Menu Terlaris', icon: 'bi-trophy', roles: ['kasir', 'admin'] },
-      { href: '/owner/history', label: 'History Sistem', icon: 'bi-clock-history', roles: ['admin'] },
+      { href: '/owner/history', label: 'Riwayat Sistem', icon: 'bi-clock-history', roles: ['admin'] },
     ],
   },
   {
     heading: 'Manajemen',
     items: [
       { href: '/owner/karyawan', label: 'Manajemen Karyawan', icon: 'bi-people', roles: ['admin'] },
+      { href: '/owner/qris', label: 'QRIS Kasir', icon: 'bi-qr-code-scan', roles: ['admin'] },
     ],
   },
   {
@@ -63,7 +64,7 @@ export default function StaffLayout({ children, title, breadcrumb = null, topbar
         <button
           type="button"
           className="sb-topnav-toggle"
-          aria-label="Toggle sidebar"
+          aria-label="Tampilkan atau sembunyikan menu samping"
           aria-expanded={menuOpen}
           aria-controls="staff-sidenav"
           onClick={() => setMenuOpen((v) => !v)}
@@ -168,7 +169,7 @@ export default function StaffLayout({ children, title, breadcrumb = null, topbar
                 <div>
                   <h1 className="sb-page-title">{title}</h1>
                   {breadcrumb ? (
-                    <ol className="sb-breadcrumb" aria-label="Breadcrumb">
+                    <ol className="sb-breadcrumb" aria-label="Jejak navigasi">
                       {breadcrumb.map((item, idx) => (
                         <li key={`${item.label}-${idx}`} className={`sb-breadcrumb-item${item.href ? '' : ' active'}`}>
                           {item.href ? <Link href={item.href}>{item.label}</Link> : <span>{item.label}</span>}
@@ -176,7 +177,7 @@ export default function StaffLayout({ children, title, breadcrumb = null, topbar
                       ))}
                     </ol>
                   ) : (
-                    <ol className="sb-breadcrumb" aria-label="Breadcrumb">
+                    <ol className="sb-breadcrumb" aria-label="Jejak navigasi">
                       <li className="sb-breadcrumb-item"><Link href="/kasir">Dasbor</Link></li>
                       <li className="sb-breadcrumb-item active"><span>{title}</span></li>
                     </ol>
@@ -209,7 +210,7 @@ export default function StaffLayout({ children, title, breadcrumb = null, topbar
                 <div className="logout-modal-icon"><i className="bi bi-box-arrow-right"></i></div>
                 <div>
                   <h5 className="fw-bold mb-1">Keluar dari akun?</h5>
-                  <p className="text-secondary small mb-0">Apakah Anda yakin ingin keluar dari akun ini? Anda perlu login lagi untuk mengakses dasbor.</p>
+                  <p className="text-secondary small mb-0">Apakah Anda yakin ingin keluar dari akun ini? Anda perlu masuk kembali untuk mengakses dasbor.</p>
                 </div>
               </div>
               <div className="d-flex justify-content-end gap-2">

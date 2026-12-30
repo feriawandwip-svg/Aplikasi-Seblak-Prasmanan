@@ -236,13 +236,20 @@ class AdminKaryawanTest extends TestCase
         $this->post(route('staff.login.post'), ['username' => 'tono', 'password' => '12345678'])
             ->assertRedirect(route('kasir.index'));
 
-        // Toggle tetap bekerja untuk akun kasir.
+        // Toggle (resign) bekerja untuk akun kasir dengan tanggal resign wajib.
         $this->admin()->post(route('owner.karyawan.toggle', ['table' => 'kasir', 'id' => $karyawan->id]))
-            ->assertSessionHas('ok');
-        $this->assertFalse((bool) DB::table('kasir')->where('id', $karyawan->id)->value('aktif'));
+            ->assertSessionHasErrors('tanggal_resign');
+        $this->admin()->post(route('owner.karyawan.toggle', ['table' => 'kasir', 'id' => $karyawan->id]), [
+            'tanggal_resign' => now()->toDateString(),
+            'alasan_resign' => 'Selesai kontrak',
+        ])->assertSessionHas('ok');
+        $nonaktif = DB::table('kasir')->where('id', $karyawan->id)->firstOrFail();
+        $this->assertFalse((bool) $nonaktif->aktif);
+        $this->assertSame(now()->toDateString(), $nonaktif->tanggal_resign);
+        $this->assertSame('Selesai kontrak', $nonaktif->alasan_resign);
     }
 
-    public function test_toggle_karyawan_non_login_ditolak(): void
+    public function test_toggle_karyawan_non_login_menyimpan_resign(): void
     {
         $bagianDapur = Bagian::whereRaw('LOWER(nama) = ?', ['dapur'])->value('id');
         $this->admin()->post(route('owner.karyawan.store'), [
@@ -251,7 +258,12 @@ class AdminKaryawanTest extends TestCase
         $karyawan = DB::table('kasir')->where('nama_kasir', 'Non Login')->firstOrFail();
 
         $this->admin()->post(route('owner.karyawan.toggle', ['table' => 'kasir', 'id' => $karyawan->id]))
-            ->assertSessionHas('error');
+            ->assertSessionHasErrors('tanggal_resign');
+        $this->admin()->post(route('owner.karyawan.toggle', ['table' => 'kasir', 'id' => $karyawan->id]), [
+            'tanggal_resign' => now()->toDateString(),
+        ])->assertSessionHas('ok');
+        $this->assertFalse((bool) DB::table('kasir')->where('id', $karyawan->id)->value('aktif'));
+        $this->assertSame(now()->toDateString(), DB::table('kasir')->where('id', $karyawan->id)->value('tanggal_resign'));
     }
 
     public function test_admin_cannot_set_edit_or_reset_karyawan_password(): void

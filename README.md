@@ -122,6 +122,37 @@ Jika `.env` diubah saat aplikasi berjalan, jalankan `php artisan config:clear` a
 - Menu Terlaris memakai transaksi sah yang sama. Item/topping dihitung dari `SUM(pesanan_detail.qty)`, sedangkan kuah, rasa, dan level dihitung dari jumlah pesanan; kontribusi omzet = nominal kelompok ÷ total omzet periode. Filter periode tidak valid kembali ke `bulan-ini`, dan filter `Semua` sengaja tanpa batas tanggal.
 - Data lama native PHP dipindahkan ke `_legacy_php/` sebagai backup (hanya arsip, tidak dipakai aplikasi).
 
+## Keamanan, Integritas Data, Telemetri & Isolasi Uji
+
+- **Transaksi & stok**: checkout pelanggan berjalan dalam satu `DB::transaction` dengan `lockForUpdate()` pada baris menu_item yang terlibat. Stok dipotong secara bersih (memperhitungkan reservasi lama saat edit), item berstok 0 dinonaktifkan otomatis, dan konflik mengembalikan HTTP 409 JSON `{ ok: false, kode: "stok_habis" | "item_habis" | "qr_lock_conflict" | "konflik_transaksi" }`. Pembatalan oleh kasir mengembalikan stok yang sempat terpotong tanpa mengubah snapshot detail pesanan.
+- **Snapshot historis**: saat lunas, `pesanan` menyimpan nama pemesan, racikan (level & jenis seblak), harga satuan/subtotal item dari baris yang dikunci, serta identitas kasir penyetuju (`approved_by_*`). Perubahan nama/harga topping, reorder kategori, penghapusan karyawan, atau pembersihan field lama tidak mengubah omzet/riwayat transaksi.
+- **Otorisasi & sesi**: seluruh aksi staf diverifikasi di server melalui middleware `StaffAuth` dan `StaffAccess` (JSON 401/403 untuk permintaan JSON/API, redirect untuk halaman). Memindahkan karyawan ke non-Kasir, menonaktifkan, atau menghapus akun mencabut kredensial login dan identitas sesi dalam transaksi yang sama. `STRICT_SESSION_CHECK=true` (default di luar `APP_ENV=testing`) memeriksa ulang identitas sesi ke database pada setiap permintaan.
+- **Rate limit**: `staff-login` (6/menit IP+username, 30/menit IP), `checkout` (30/menit), `staff-mutation` (120/menit), `staff-read` (240/menit), `telemetry` (60/menit).
+- **Kredensial demo**: hanya dikirim ke halaman login saat `DEMO_LOGIN=true` (default hanya `local`/`testing`).
+- **Telemetri (opt-in)**: atur `TELEMETRY_ENABLED=true` untuk menulis event JSON-per-baris ke `storage/logs/telemetry.log` (atau `TELEMETRY_PATH`). Mencatat latency, hasil polling/auto-refresh, konflik checkout, dan event keamanan tanpa kredensial, token, IP, atau data pribadi. Ekspor ringkasan:
+
+  ```bash
+  php artisan seblak:telemetry-export --format=json
+  php artisan seblak:telemetry-export --format=csv --from=2026-12-01 --to=2026-12-31
+  php artisan seblak:telemetry-export --format=json --event=http.request --out=stdout
+  ```
+
+- **Data sintetis & isolasi uji**: `DatabaseSeeder` hanya menjalankan `SeblakSeeder`. Data transaksi sintetis dibuat terpisah dengan prefix kode `SBL-UJI-` dan nama `Pelanggan Uji …`:
+
+  ```bash
+  php artisan db:seed --class=SyntheticDataSeeder
+  ```
+
+  Seeder ini idempoten (menghapus hanya baris berprefix sintetis sebelum membuat ulang 60 pesanan/30 hari) dan menolak berjalan di `APP_ENV=production` kecuali dengan `--force` atau `ALLOW_SYNTHETIC_SEED=true`. Pengujian otomatis memakai SQLite `:memory:` (`phpunit.xml`) dengan `RefreshDatabase` sehingga tidak menyentuh database lokal/produksi. Untuk mereset database uji terpisah secara eksplisit:
+
+  ```bash
+  php artisan migrate:fresh --seed --env=testing
+  php artisan test
+  npm run build
+  ```
+
+- **Skenario uji manual**: normal (pesan → kasir lunas → omzet), checkout bersamaan/stok terakhir (dua pelanggan, satu mendapat 201 dan satunya 409 `stok_habis`), stok habis (item nonaktif otomatis), otorisasi (kasir membuka endpoint admin → 403; sesi karyawan yang dicabut → 401), dan QR meja nonaktif (409 `qr_lock_conflict`). Skenario otomatis terkait ada di `tests/Feature/BackendHardeningTest.php`.
+
 ## Verifikasi Cepat
 
 ```bash

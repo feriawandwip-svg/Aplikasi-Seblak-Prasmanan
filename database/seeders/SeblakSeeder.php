@@ -110,7 +110,8 @@ class SeblakSeeder extends Seeder
     ];
 
     /**
-     * Foto bawaan untuk tiap kuah.
+     * Foto bawaan kuah lama; dipertahankan hanya untuk kompatibilitas data
+     * historis (tidak dipakai di UI aktif yang memakai 3 jenis seblak).
      *
      * @var array<string, string>
      */

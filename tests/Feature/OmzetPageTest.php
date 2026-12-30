@@ -372,6 +372,166 @@ class OmzetPageTest extends TestCase
             });
     }
 
+    public function test_dasbor_baru_menyajikan_kpi_filter_cepat_tren_dan_transaksi_terakhir(): void
+    {
+        $pelanggan = Pelanggan::create(['nama_pelanggan' => 'Pemesan Dasbor', 'id_meja' => null]);
+
+        $hariIni = $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-DASH-1',
+            'metode_bayar' => 'tunai',
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disajikan',
+            'tot_harga' => 50000,
+            'dibuat_pada' => Carbon::create(2026, 12, 13, 9, 0, 0),
+        ]);
+        $hariIni->details()->create([
+            'nama_barang' => 'Sawi Pakcoy',
+            'harga_satuan' => 5000,
+            'qty' => 2,
+            'subtotal' => 10000,
+        ]);
+
+        $tigaHariLalu = $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-DASH-2',
+            'metode_bayar' => 'qris',
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disajikan',
+            'tot_harga' => 30000,
+            'dibuat_pada' => Carbon::create(2026, 12, 10, 12, 0, 0),
+        ]);
+        $tigaHariLalu->details()->create([
+            'nama_barang' => 'Ceker Ayam',
+            'harga_satuan' => 30000,
+            'qty' => 1,
+            'subtotal' => 30000,
+        ]);
+
+        $sepuluhHariLalu = $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-DASH-3',
+            'metode_bayar' => 'tunai',
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disajikan',
+            'tot_harga' => 20000,
+            'dibuat_pada' => Carbon::create(2026, 12, 3, 12, 0, 0),
+        ]);
+        $sepuluhHariLalu->details()->create([
+            'nama_barang' => 'Sawi Pakcoy',
+            'harga_satuan' => 5000,
+            'qty' => 1,
+            'subtotal' => 5000,
+        ]);
+
+        $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-DASH-LUAR',
+            'status_pembayaran' => 'lunas',
+            'status_pesanan' => 'disajikan',
+            'tot_harga' => 15000,
+            'dibuat_pada' => Carbon::create(2026, 11, 3, 12, 0, 0),
+        ]);
+        $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-DASH-PENDING',
+            'metode_bayar' => 'qris',
+            'status_pembayaran' => 'pending',
+            'status_pesanan' => 'baru',
+            'tot_harga' => 70000,
+            'dibuat_pada' => Carbon::create(2026, 12, 13, 8, 0, 0),
+        ]);
+        $this->buatPesanan($pelanggan, [
+            'kode' => 'SBL-DASH-BATAL',
+            'status_pembayaran' => 'batal',
+            'status_pesanan' => 'batal',
+            'tot_harga' => 90000,
+            'dibuat_pada' => Carbon::create(2026, 12, 13, 7, 0, 0),
+        ]);
+
+        // Filter cepat 7 hari: 7-13 Des, KPI hanya dari transaksi lunas sah.
+        $this->withSession($this->sesi('kasir'))
+            ->get(route('omzet.index', ['periode' => '7_hari']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) {
+                $props = $page->toArray()['props'];
+
+                $this->assertSame('7_hari', $props['filters']['periode']);
+                $this->assertSame('7 Hari Terakhir', $props['label_periode']);
+                $this->assertSame(80000.0, (float) $props['kpi']['omzet']);
+                $this->assertSame(2, (int) $props['kpi']['transaksi']);
+                $this->assertSame(3, (int) $props['kpi']['porsi']);
+                $this->assertSame(2, (int) $props['kpi']['varian']);
+                $this->assertSame(40000.0, (float) $props['kpi']['rata_rata']);
+                $this->assertSame(1, (int) $props['kpi']['pending']);
+                $this->assertSame(70000.0, (float) $props['kpi']['pending_total']);
+                $this->assertSame($props['kpi'], $props['ringkasan_periode']);
+
+                $this->assertCount(7, $props['tren_harian']);
+                $this->assertSame('2026-12-07', $props['tren_harian'][0]['tanggal']);
+                $this->assertSame('07/12', $props['tren_harian'][0]['label']);
+                $this->assertSame('2026-12-13', $props['tren_harian'][6]['kunci'] ?? $props['tren_harian'][6]['tanggal']);
+                $this->assertSame(50000.0, (float) $props['tren_harian'][6]['omzet']);
+                $this->assertSame(1, (int) $props['tren_harian'][6]['transaksi']);
+                $this->assertSame(30000.0, (float) collect($props['tren_harian'])->firstWhere('tanggal', '2026-12-10')['omzet']);
+
+                $this->assertCount(12, $props['tren_bulanan']);
+                $this->assertSame('2026-01', $props['tren_bulanan'][0]['bulan']);
+                $this->assertSame('01/2026', $props['tren_bulanan'][0]['label']);
+                $this->assertSame('2026-12', $props['tren_bulanan'][11]['kunci']);
+                $this->assertSame(100000.0, (float) $props['tren_bulanan'][11]['omzet']);
+                $this->assertSame(3, (int) $props['tren_bulanan'][11]['transaksi']);
+
+                // Transaksi terakhir memuat semua status dalam rentang, terbaru dulu.
+                $kodeTerakhir = collect($props['transaksi_terakhir'])->pluck('kode')->all();
+                $this->assertSame(['SBL-DASH-1', 'SBL-DASH-PENDING', 'SBL-DASH-BATAL', 'SBL-DASH-2'], $kodeTerakhir);
+
+                // Prop lama tetap tersedia untuk kompatibilitas.
+                $this->assertArrayHasKey('harian', $props);
+                $this->assertArrayHasKey('bulanan', $props);
+                $this->assertArrayHasKey('rekap_harian', $props);
+                $this->assertArrayHasKey('rekap_bulanan', $props);
+                $this->assertArrayHasKey('grafik_riwayat', $props);
+                $this->assertArrayHasKey('terlaris', $props);
+                $this->assertArrayHasKey('riwayat', $props);
+                $this->assertArrayHasKey('riwayat_paginasi', $props);
+            });
+
+        // Filter cepat 30 hari mencakup transaksi 3 Des.
+        $this->withSession($this->sesi('kasir'))
+            ->get(route('omzet.index', ['periode' => '30_hari']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) {
+                $props = $page->toArray()['props'];
+
+                $this->assertSame('30_hari', $props['filters']['periode']);
+                $this->assertSame('30 Hari Terakhir', $props['label_periode']);
+                $this->assertSame(100000.0, (float) $props['kpi']['omzet']);
+                $this->assertSame(3, (int) $props['kpi']['transaksi']);
+                $this->assertSame(4, (int) $props['kpi']['porsi']);
+                $this->assertCount(30, $props['tren_harian']);
+                $this->assertSame('2026-11-14', $props['tren_harian'][0]['tanggal']);
+                $this->assertSame('2026-12-13', $props['tren_harian'][29]['tanggal']);
+                $this->assertNotNull(collect($props['transaksi_terakhir'])->firstWhere('kode', 'SBL-DASH-3'));
+                $this->assertNull(collect($props['transaksi_terakhir'])->firstWhere('kode', 'SBL-DASH-LUAR'));
+            });
+
+        // Pencarian ikut menyaring KPI, tren, dan transaksi terakhir.
+        $this->withSession($this->sesi('kasir'))
+            ->get(route('omzet.index', ['periode' => '7_hari', 'q' => 'qris']))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) {
+                $props = $page->toArray()['props'];
+
+                $this->assertSame('qris', $props['filters']['q']);
+                $this->assertSame('7_hari', $props['filters']['periode']);
+                $this->assertSame(30000.0, (float) $props['kpi']['omzet']);
+                $this->assertSame(1, (int) $props['kpi']['transaksi']);
+                $this->assertSame(1, (int) $props['kpi']['pending']);
+                $this->assertSame(70000.0, (float) $props['kpi']['pending_total']);
+                $this->assertSame(30000.0, (float) collect($props['tren_harian'])->sum('omzet'));
+                $this->assertSame(
+                    ['SBL-DASH-PENDING', 'SBL-DASH-2'],
+                    collect($props['transaksi_terakhir'])->pluck('kode')->all(),
+                );
+            });
+    }
+
     /**
      * @return array{id: int, role: string, nama: string, table: string}
      */

@@ -4,6 +4,9 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Symfony\Component\HttpFoundation\Response;
 
 class StaffAuth
 {
@@ -13,10 +16,12 @@ class StaffAuth
      * dipertahankan sebagai identitas utama/terakhir agar sesi lama dan kode
      * lain yang membacanya tetap berjalan.
      *
-     * Sesi lama dengan role "pemilik" dinormalisasi menjadi "admin" agar
-     * pengguna yang sedang login tidak kehilangan akses saat role disatukan.
+     * Sesi lama dengan role "pemilik" dinormalisasi menjadi "admin". Seluruh
+     * identitas diverifikasi terhadap database aktif: akun yang dicabut,
+     * dinonaktifkan, atau dihapus kehilangan akses pada permintaan berikutnya,
+     * bahkan jika sesi browser masih terbuka.
      */
-    public function handle(Request $request, Closure $next, ...$roles)
+    public function handle(Request $request, Closure $next, ...$roles): Response
     {
         $utama = $request->session()->get('sbl_staf');
         $peran = $request->session()->get('sbl_staf_peran', []);
@@ -29,9 +34,18 @@ class StaffAuth
 
         $utama = $this->normalisasiIdentitas($utama);
         $peran = $this->normalisasiPeran($peran);
+
+        if (config('seblak.strict_session_check', true)) {
+            $utama = $this->identitasMasihBerlaku($utama) ? $utama : null;
+            $peran = array_filter($peran, fn ($identitas) => $this->identitasMasihBerlaku($identitas));
+        }
+
         $request->session()->put('sbl_staf_peran', $peran);
         if (is_array($utama)) {
             $request->session()->put('sbl_staf', $utama);
+        } else {
+            $request->session()->forget('sbl_staf');
+            $utama = reset($peran) ?: null;
         }
 
         $staf = $this->pilihIdentitas($utama, $peran, $roles);
@@ -41,16 +55,62 @@ class StaffAuth
 
             // Belum pernah login sama sekali (atau data sesi tidak lengkap).
             if (! is_array($fallback) || ! isset($fallback['role'])) {
-                return redirect()->route('staff.login');
+                return $this->tolak($request, 401, 'Autentikasi staf diperlukan.', 'staff.login');
             }
 
             // Sudah login tetapi perannya tidak berhak atas halaman ini.
-            return redirect()->route($this->defaultRoute($fallback['role']));
+            return $this->tolak($request, 403, 'Peran staf tidak memiliki akses ke sumber daya ini.', 'kasir.index');
         }
 
         $request->attributes->set('staf', $staf);
 
         return $next($request);
+    }
+
+    private function tolak(Request $request, int $status, string $pesan, string $route): Response
+    {
+        if ($request->expectsJson() || $request->is('api/*')) {
+            return response()->json(['ok' => false, 'message' => $pesan], $status);
+        }
+
+        return redirect()->route($route);
+    }
+
+    /**
+     * Pastikan identitas pada sesi masih cocok dengan akun aktif di database.
+     */
+    private function identitasMasihBerlaku(mixed $identitas): bool
+    {
+        if (! is_array($identitas) || ! isset($identitas['id'], $identitas['table'], $identitas['role'])) {
+            return false;
+        }
+
+        $id = (int) $identitas['id'];
+        $table = (string) $identitas['table'];
+        $role = (string) $identitas['role'];
+
+        if ($id <= 0) {
+            return false;
+        }
+
+        if ($table === 'kasir' && $role === 'kasir') {
+            $query = DB::table('kasir')->where('id', $id);
+            if (Schema::hasColumn('kasir', 'aktif')) {
+                $query->where('aktif', 1);
+            }
+
+            return $query->whereNotNull('username')->exists();
+        }
+
+        if ($table === 'pengguna' && $role === 'admin') {
+            return DB::table('pengguna')
+                ->where('id', $id)
+                ->whereIn('role', ['admin', 'pemilik'])
+                ->whereNotNull('username')
+                ->exists();
+        }
+
+        return false;
     }
 
     /**
@@ -126,10 +186,5 @@ class StaffAuth
         }
 
         return $roles === [] || in_array($identitas['role'], $roles, true);
-    }
-
-    private function defaultRoute(string $role): string
-    {
-        return 'kasir.index';
     }
 }

@@ -47,7 +47,7 @@ function TambahMenuModal({ form, kategori, onClose, onSubmit, fotoPreview, onPil
             </span>
             <h3 id="stok-menu-modal-title" className="mb-0">Tambah Menu</h3>
           </div>
-          <button type="button" className="stok-modal-close" aria-label="Tutup form tambah menu" onClick={onClose}>
+          <button type="button" className="stok-modal-close" aria-label="Tutup formulir tambah menu" onClick={onClose}>
             <i className="bi bi-x-lg" aria-hidden="true"></i>
           </button>
         </div>
@@ -162,7 +162,7 @@ function TambahMenuModal({ form, kategori, onClose, onSubmit, fotoPreview, onPil
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(e) => onPilihFoto(e.target.files?.[0] || null)}
                   />
-                  <div className="stok-modal-hint">jpg, png, webp · maks 2 MB. Tanpa foto, kartu memakai placeholder netral.</div>
+                  <div className="stok-modal-hint">JPG, PNG, WEBP · maks 2 MB. Tanpa foto, kartu memakai placeholder netral.</div>
                   {form.errors.foto && <div className="stok-modal-error">{form.errors.foto}</div>}
                   {fotoPreview && (
                     <button
@@ -248,7 +248,7 @@ function MenuEditor({ editMenu, setEditMenu, kategori, saveMenu }) {
           <div className="stok-editor-hint">0 = tidak tersedia · kosong = tanpa batas</div>
         </div>
       </div>
-      <label className="form-label small fw-semibold">Ganti foto (jpg, png, webp · maks 2 MB)</label>
+      <label className="form-label small fw-semibold">Ganti foto (JPG, PNG, WEBP · maks 2 MB)</label>
       <input
         type="file"
         className="form-control form-control-sm mb-2"
@@ -607,7 +607,7 @@ export default function Stok({ staf, kategori, meja }) {
               <i className="bi bi-arrow-down-up" aria-hidden="true"></i> Atur Urutan
             </button>
             <button type="button" className="btn btn-outline-brand" onClick={() => setShowManage((v) => !v)}>
-              <i className="bi bi-sliders" aria-hidden="true"></i> {showManage ? 'Tutup Edit Stok' : 'Edit Stok'}
+              <i className="bi bi-sliders" aria-hidden="true"></i> {showManage ? 'Tutup Ubah Stok' : 'Ubah Stok'}
             </button>
           </div>
         )}
@@ -734,7 +734,7 @@ export default function Stok({ staf, kategori, meja }) {
                         {!readOnly && (
                           <div className="d-flex gap-2 mt-3">
                             <button type="button" className="btn btn-sm stok-btn-edit" onClick={() => setEditMenu({ ...m, fotoFile: null, preview: null })}>
-                              <i className="bi bi-camera" aria-hidden="true"></i> Edit Foto
+                              <i className="bi bi-camera" aria-hidden="true"></i> Ubah Foto
                             </button>
                             <button type="button" className="btn btn-sm stok-btn-hapus" onClick={() => del(`/stok/menu/${m.id}`, 'Hapus menu ini?')}>
                               <i className="bi bi-trash" aria-hidden="true"></i> Hapus
@@ -790,7 +790,7 @@ export default function Stok({ staf, kategori, meja }) {
                     </div>
                     {!readOnly && (
                       <div className="d-flex gap-1 mt-2">
-                        <button type="button" className="stok-mini-btn" onClick={() => setEditMeja({ ...m })}>Edit</button>
+                        <button type="button" className="stok-mini-btn" onClick={() => setEditMeja({ ...m })}>Ubah</button>
                         <button
                           type="button"
                           className="stok-mini-btn"

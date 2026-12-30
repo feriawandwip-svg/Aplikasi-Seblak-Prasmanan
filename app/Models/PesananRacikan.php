@@ -15,6 +15,10 @@ class PesananRacikan extends Model
         'harga_subtotal', 'harga_kuah', 'surcharge_level', 'tot_harga', 'catatan',
     ];
 
+    // Kolom rasa hanya dipertahankan untuk riwayat transaksi lama;
+    // tidak pernah dikirim ke tampilan atau API aktif.
+    protected $hidden = ['rasa'];
+
     protected $casts = [
         'level' => 'integer',
         'urutan' => 'integer',

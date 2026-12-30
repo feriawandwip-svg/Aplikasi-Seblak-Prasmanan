@@ -16,6 +16,13 @@ export const labelStatusPembayaran = (status) => STATUS_PEMBAYARAN[status] ?? st
 
 export const labelStatusPesanan = (status) => STATUS_PESANAN[status] ?? status;
 
+export const METODE_BAYAR = {
+  tunai: 'Bayar di Kasir',
+  qris: 'QRIS',
+};
+
+export const labelMetodeBayar = (metode) => METODE_BAYAR[metode] ?? 'Bayar di Kasir';
+
 /** Label tipe/meja yang bersih, tidak pernah menampilkan "Meja null" / "Meja -". */
 export const modeLabel = (tipe, meja, qrLocked = false) => {
   if (tipe === 'takeaway') return 'Bawa Pulang';
@@ -30,7 +37,7 @@ export const labelTipePesanan = (pesanan) =>
 
 // Label level pedas yang dipakai konsisten di halaman pelanggan, kasir,
 // dan halaman menu terlaris.
-export const LEVEL_LABELS = ['Adem Ayem', 'Hangat', 'Hangat Manja', 'Pedas Galak', 'Bencana', 'Pedas Kiamat', 'Pedas Anomali'];
+export const LEVEL_LABELS = ['Adem Ayem', 'Hangat', 'Hangat Manja', 'Pedas Galak', 'Bencana', 'Pedas Kiamat'];
 
 export const levelLabel = (level) => LEVEL_LABELS[Number(level)] || `Level ${level}`;
 
@@ -41,14 +48,3 @@ export const JENIS_SEBLAK_LABELS = {
 };
 
 export const jenisSeblakLabel = (value) => JENIS_SEBLAK_LABELS[value] || 'Belum tercatat';
-
-export const RASA_LABELS = {
-  manis: 'Manis',
-  asin: 'Asin',
-  gurih: 'Gurih',
-  'pedas-manis': 'Pedas Manis',
-  'gurih-manis': 'Gurih Manis',
-  'asin-manis': 'Asin Manis',
-};
-
-export const rasaLabel = (value) => RASA_LABELS[value] || 'Belum tercatat';

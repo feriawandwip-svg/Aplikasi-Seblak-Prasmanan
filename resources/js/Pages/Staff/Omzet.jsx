@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarController,
@@ -14,7 +14,14 @@ import {
   Tooltip,
 } from 'chart.js';
 import StaffLayout from '../../Layouts/StaffLayout';
-import { jenisSeblakLabel as jenisLabel, labelStatusPesanan, labelStatusPembayaran, labelTipePesanan, levelLabel, rasaLabel } from '../../labels';
+import {
+  jenisSeblakLabel as jenisLabel,
+  labelMetodeBayar,
+  labelStatusPembayaran,
+  labelStatusPesanan,
+  labelTipePesanan,
+  levelLabel,
+} from '../../labels';
 
 ChartJS.register(
   BarController,
@@ -44,6 +51,18 @@ const REFRESH_KEYS = [
   'riwayat_paginasi',
   'grafik_riwayat',
   'terlaris',
+  'kpi',
+  'ringkasan_periode',
+  'tren_harian',
+  'tren_bulanan',
+  'transaksi_terakhir',
+  'label_periode',
+];
+
+const QUICK_PERIODE = [
+  { id: 'hari_ini', label: 'Hari Ini', icon: 'bi-calendar-check' },
+  { id: '7_hari', label: '7 Hari', icon: 'bi-calendar-week' },
+  { id: '30_hari', label: '30 Hari', icon: 'bi-calendar-range' },
 ];
 
 const rp = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
@@ -58,7 +77,8 @@ const rpRingkas = (n) => {
 const fmtTime = (date) => date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 const parseIso = (value) => {
-  const d = new Date(`${value}T00:00:00`);
+  if (!value) return null;
+  const d = new Date(`${String(value).slice(0, 10)}T00:00:00`);
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
@@ -69,16 +89,6 @@ const fmtTanggal = (iso) => {
     : iso;
 };
 
-const fmtTanggalPendek = (iso) => {
-  const d = parseIso(iso);
-  return d
-    ? {
-      utama: d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
-      kecil: d.toLocaleDateString('id-ID', { weekday: 'long' }),
-    }
-    : { utama: iso, kecil: '' };
-};
-
 const fmtBulan = (ym) => {
   const d = new Date(`${ym}-01T00:00:00`);
   return Number.isNaN(d.getTime())
@@ -86,16 +96,11 @@ const fmtBulan = (ym) => {
     : d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
 };
 
-const fmtBulanPendek = (ym) => {
-  const d = new Date(`${ym}-01T00:00:00`);
-  return Number.isNaN(d.getTime())
-    ? ym
-    : d.toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
-};
-
 const fmtDateTime = (value) => {
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime())
+    ? '-'
+    : d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
 // Warna kanvas Chart.js diambil langsung dari CSS variables tema, sehingga
@@ -119,7 +124,7 @@ const warnaTema = () => {
 
 /**
  * Satu canvas Chart.js yang instance-nya dibuat sekali lalu diperbarui
- * (bukan dihancurkan/dibuat ulang) saat filter atau auto-refresh berjalan.
+ * saat filter atau pembaruan otomatis berjalan.
  */
 function OmzetChart({ labels, keys = [], datasets, onSelect, ariaLabel, height = 240 }) {
   const canvasRef = useRef(null);
@@ -186,7 +191,7 @@ function OmzetChart({ labels, keys = [], datasets, onSelect, ariaLabel, height =
           x: {
             grid: { display: false },
             border: { color: c.border },
-            ticks: { color: c.muted, font: { size: 10, weight: 600 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 24 },
+            ticks: { color: c.muted, font: { size: 10, weight: 600 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 20 },
           },
           y: {
             position: 'left',
@@ -241,7 +246,6 @@ const racikanDari = (o) => {
     jenis_seblak: o.jenis_seblak,
     kuah: o.kuah,
     level: o.level,
-    rasa: o.rasa,
     harga_subtotal: o.harga_subtotal,
     harga_kuah: o.harga_kuah,
     surcharge_level: o.surcharge_level,
@@ -258,7 +262,7 @@ const ringkasItem = (o) => {
   const more = names.length - 2;
   return head ? `${head}${more > 0 ? ` +${more} lainnya` : ''}` : 'Tanpa topping';
 };
-const namaPenyetuju = (o) => o.approved_by_name || o.kasir?.nama_kasir || '-';
+const namaKasir = (o) => o.approved_by_name || o.kasir?.nama_kasir || '-';
 
 function TransactionDetailModal({ order, onClose }) {
   useEffect(() => {
@@ -284,15 +288,16 @@ function TransactionDetailModal({ order, onClose }) {
               <span><i className={`bi ${o.tipe === 'takeaway' ? 'bi-bag-check' : 'bi-shop'}`} aria-hidden="true"></i>{labelTipePesanan(o)}</span>
               <span><i className="bi bi-people" aria-hidden="true"></i>{jumlahOrang} orang</span>
               <span><i className="bi bi-clock" aria-hidden="true"></i>{fmtDateTime(o.dibuat_pada)}</span>
-              <span><i className="bi bi-person-check" aria-hidden="true"></i>Penyetuju: {namaPenyetuju(o)}</span>
+              <span><i className="bi bi-person-check" aria-hidden="true"></i>Penyetuju: {namaKasir(o)}</span>
             </div>
           </div>
           <button type="button" className="kasir-modal-close" aria-label="Tutup detail" onClick={onClose}><i className="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>
         <div className="kasir-modal-body">
           <div className="d-flex gap-2 flex-wrap mb-3">
-            <span className="badge text-bg-success">{labelStatusPembayaran(o.status_pembayaran)}</span>
-            <span className="badge text-bg-primary">{labelStatusPesanan(o.status_pesanan)}</span>
+            <span className="badge text-bg-light border text-dark">{labelStatusPembayaran(o.status_pembayaran)}</span>
+            <span className="badge text-bg-light border text-dark">{labelStatusPesanan(o.status_pesanan)}</span>
+            <span className="badge text-bg-light border text-dark">Metode: {labelMetodeBayar(o.metode_bayar)}</span>
             <span className="badge text-bg-light border text-dark">Total {rp(o.tot_harga)}</span>
           </div>
           {daftar.map((r, index) => (
@@ -303,9 +308,7 @@ function TransactionDetailModal({ order, onClose }) {
               </div>
               <div className="kasir-recipe-grid">
                 <div className={`kasir-recipe${r.jenis_seblak ? '' : ' is-unknown'}`}><span>Jenis Seblak</span><strong>{jenisLabel(r.jenis_seblak)}</strong></div>
-                <div className="kasir-recipe"><span>Jenis Kuah</span><strong>{r.kuah?.nama || '-'}</strong></div>
-                <div className={`kasir-recipe${r.rasa ? '' : ' is-unknown'}`}><span>Rasa</span><strong>{rasaLabel(r.rasa)}</strong></div>
-                <div className="kasir-recipe is-level"><span>Level Pedas</span><strong><i className="bi bi-fire me-1" aria-hidden="true"></i>L{r.level} - {levelLabel(r.level)}</strong></div>
+                <div className="kasir-recipe is-level"><span>Level Pedas</span><strong><i className="bi bi-fire me-1" aria-hidden="true"></i>Lvl {r.level} - {levelLabel(r.level)}</strong></div>
               </div>
               <div className="kasir-toppings">
                 <div className="kasir-block-label"><i className="bi bi-basket" aria-hidden="true"></i>Topping ({(r.details || []).length})</div>
@@ -341,7 +344,6 @@ const hariIniIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-
 const bulanIniYm = () => hariIniIso().slice(0, 7);
 
 function KpiCard({ icon, label, value, foot, variant = '' }) {
@@ -355,42 +357,65 @@ function KpiCard({ icon, label, value, foot, variant = '' }) {
   );
 }
 
+function StatusTransaksi({ order }) {
+  const pay = order.status_pembayaran;
+  const payClass = pay === 'lunas' ? 'text-bg-success' : pay === 'batal' ? 'text-bg-secondary' : 'text-bg-warning';
+  const statusClass = order.status_pesanan === 'batal' ? 'text-bg-secondary' : 'text-bg-light border text-dark';
+  return (
+    <div className="kasir-row-badges">
+      <span className={`badge ${payClass}`}>{labelStatusPembayaran(pay)}</span>
+      <span className={`badge ${statusClass}`}>{labelStatusPesanan(order.status_pesanan)}</span>
+    </div>
+  );
+}
+
 export default function Omzet({
   staf,
   filters,
   hari_ini,
-  bulan_ini,
   harian,
   bulanan,
-  rekap_harian,
-  rekap_bulanan,
-  transaksi_harian = [],
-  transaksi_bulanan = [],
-  riwayat,
+  riwayat = [],
   riwayat_paginasi,
-  grafik_riwayat,
-  terlaris,
+  kpi: kpiProp = null,
+  ringkasan_periode = null,
+  tren_harian = [],
+  tren_bulanan = [],
+  transaksi_terakhir = [],
+  label_periode = '',
 }) {
   const [tanggal, setTanggal] = useState(filters?.tanggal || hariIniIso());
   const [bulan, setBulan] = useState(filters?.bulan || bulanIniYm());
   const [q, setQ] = useState(filters?.q || '');
   const [mode, setMode] = useState(filters?.mode || 'harian');
+  const [periode, setPeriode] = useState(filters?.periode || 'hari_ini');
   const [paused, setPaused] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [lastSync, setLastSync] = useState(() => new Date());
   const [detail, setDetail] = useState(null);
+  const [lihatSemua, setLihatSemua] = useState(false);
   const loadingTimer = useRef(null);
   const cariTimer = useRef(null);
 
   const today = hariIniIso();
   const thisMonth = bulanIniYm();
+  const kpi = kpiProp || ringkasan_periode || {
+    omzet: harian?.omzet || 0,
+    transaksi: harian?.transaksi || 0,
+    porsi: 0,
+    varian: 0,
+    rata_rata: harian?.rata_rata || 0,
+    pending: 0,
+    pending_total: 0,
+  };
 
   useEffect(() => {
     setTanggal(filters?.tanggal || today);
     setBulan(filters?.bulan || thisMonth);
     setQ(filters?.q || '');
     setMode(filters?.mode || 'harian');
-  }, [filters?.tanggal, filters?.bulan, filters?.q, filters?.mode]); // eslint-disable-line react-hooks/exhaustive-deps
+    setPeriode(filters?.periode || 'hari_ini');
+  }, [filters?.tanggal, filters?.bulan, filters?.q, filters?.mode, filters?.periode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reload = () => {
     router.reload({
@@ -418,31 +443,47 @@ export default function Omzet({
     clearTimeout(cariTimer.current);
   }, []);
 
-  /**
-   * Satu titik navigasi yang menyinkronkan query ?tanggal=&bulan=&q=&mode=&halaman=.
-   * Kirim salah satu `tanggal` (harian) atau `bulan` (bulanan) agar server
-   * tidak menerima periode yang bertentangan; server mengisi pasangannya.
-   */
   const terapkan = (next = {}) => {
-    const modeBaru = next.mode || mode;
-    const qBaru = next.q !== undefined ? next.q : q;
+    const nextQ = next.q !== undefined ? next.q : q;
+    const nextTanggal = next.tanggal !== undefined ? next.tanggal : tanggal;
+    const nextBulan = next.bulan !== undefined ? next.bulan : bulan;
+    const nextMode = next.mode !== undefined
+      ? next.mode
+      : (next.bulan !== undefined ? 'bulanan' : (next.tanggal !== undefined ? 'harian' : mode));
+
+    let nextPeriode = next.periode;
+    if (!nextPeriode) {
+      nextPeriode = (next.tanggal !== undefined || next.bulan !== undefined || next.mode !== undefined)
+        ? 'kustom'
+        : periode;
+    }
+
     const target = {
-      mode: modeBaru,
-      q: qBaru,
+      periode: nextPeriode,
+      q: nextQ,
       halaman: next.halaman ?? 1,
     };
-
-    if (next.tanggal !== undefined) target.tanggal = next.tanggal;
-    if (next.bulan !== undefined) target.bulan = next.bulan;
-    if (target.tanggal === undefined && target.bulan === undefined) {
-      if (modeBaru === 'bulanan') target.bulan = bulan;
-      else target.tanggal = tanggal;
+    if (nextPeriode === 'kustom') {
+      target.mode = nextMode;
+      if (next.tanggal !== undefined || next.bulan === undefined) target.tanggal = nextTanggal;
+      if (next.bulan !== undefined || next.tanggal === undefined) target.bulan = nextBulan;
+      if (next.tanggal === undefined && next.bulan === undefined) {
+        if (nextMode === 'bulanan') {
+          delete target.tanggal;
+          target.bulan = nextBulan;
+        } else {
+          delete target.bulan;
+          target.tanggal = nextTanggal;
+        }
+      }
     }
 
     if (next.tanggal !== undefined) setTanggal(next.tanggal);
     if (next.bulan !== undefined) setBulan(next.bulan);
     if (next.q !== undefined) setQ(next.q);
-    setMode(modeBaru);
+    if (next.mode !== undefined) setMode(next.mode);
+    else if (nextPeriode === 'kustom' && (next.tanggal !== undefined || next.bulan !== undefined)) setMode(nextMode);
+    setPeriode(nextPeriode);
 
     clearTimeout(cariTimer.current);
     clearTimeout(loadingTimer.current);
@@ -460,16 +501,17 @@ export default function Omzet({
     });
   };
 
-  const pilihTanggal = (iso) => terapkan({ tanggal: iso, mode: 'harian' });
-  const pilihBulan = (ym) => terapkan({ bulan: ym, mode: 'bulanan' });
-  const gantiMode = (baru) => terapkan({ mode: baru });
+  const pilihPeriode = (id) => terapkan({ periode: id, q: '' });
+  const pilihTanggal = (iso) => terapkan({ tanggal: iso, mode: 'harian', periode: 'kustom' });
+  const pilihBulan = (ym) => terapkan({ bulan: ym, mode: 'bulanan', periode: 'kustom' });
 
   const resetSemua = () => {
     setTanggal(today);
     setBulan(thisMonth);
     setQ('');
     setMode('harian');
-    terapkan({ tanggal: today, bulan: thisMonth, q: '', mode: 'harian' });
+    setPeriode('hari_ini');
+    terapkan({ periode: 'hari_ini', q: '' });
   };
 
   const cariDebounced = (nilai) => {
@@ -486,125 +528,12 @@ export default function Omzet({
     terapkan({ q: q.trim() });
   };
 
-  const barisHarian = rekap_harian || [];
-  const barisBulanan = rekap_bulanan || [];
-  const totalHarian = barisHarian.reduce((sum, r) => sum + (Number(r.omzet) || 0), 0);
-  const totalBulanan = barisBulanan.reduce((sum, r) => sum + (Number(r.omzet) || 0), 0);
-  const transaksiHarian = barisHarian.reduce((sum, r) => sum + (Number(r.transaksi) || 0), 0);
-  const transaksiBulanan = barisBulanan.reduce((sum, r) => sum + (Number(r.transaksi) || 0), 0);
-  const bulanDariTanggal = tanggal.slice(0, 7);
-  const tren = grafik_riwayat || { mode, kunci: '', label: '', total_omzet: 0, total_transaksi: 0, titik: [] };
-  const titik = tren.titik || [];
-  const daftarRiwayat = Array.isArray(riwayat)
-    ? riwayat
-    : (tren.mode === 'bulanan' ? transaksi_bulanan : transaksi_harian);
   const paginasi = riwayat_paginasi || {
     halaman: 1,
-    per_halaman: daftarRiwayat.length || 10,
-    total: daftarRiwayat.length,
+    per_halaman: riwayat.length || 10,
+    total: riwayat.length,
     total_halaman: 1,
   };
-  const aktifHarian = mode === 'harian';
-  const labelPeriodeAktif = aktifHarian ? fmtTanggal(tanggal) : fmtBulan(bulan);
-
-  // Dataset Chart.js dibuat dari CSS variables agar warna mengikuti tema.
-  const chartHarian = useMemo(() => {
-    const c = warnaTema();
-    return {
-      labels: barisHarian.map((r) => fmtTanggalPendek(r.tanggal).utama),
-      keys: barisHarian.map((r) => r.tanggal),
-      datasets: [
-        {
-          label: 'Omzet (Rp)',
-          yAxisID: 'y',
-          data: barisHarian.map((r) => Number(r.omzet) || 0),
-          backgroundColor: barisHarian.map((r) => (r.tanggal === tanggal ? c.primaryDark : c.warning)),
-          hoverBackgroundColor: c.accent,
-          borderRadius: 5,
-          maxBarThickness: 26,
-        },
-        {
-          type: 'line',
-          label: 'Transaksi',
-          yAxisID: 'y1',
-          data: barisHarian.map((r) => Number(r.transaksi) || 0),
-          borderColor: c.accent,
-          backgroundColor: c.accent,
-          borderWidth: 2,
-          tension: 0.3,
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          pointBackgroundColor: c.primaryDark,
-        },
-      ],
-    };
-  }, [barisHarian, tanggal]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const chartBulanan = useMemo(() => {
-    const c = warnaTema();
-    return {
-      labels: barisBulanan.map((r) => fmtBulanPendek(r.bulan)),
-      keys: barisBulanan.map((r) => r.bulan),
-      datasets: [
-        {
-          label: 'Omzet (Rp)',
-          yAxisID: 'y',
-          data: barisBulanan.map((r) => Number(r.omzet) || 0),
-          backgroundColor: barisBulanan.map((r) => (r.bulan === bulan ? c.primaryDark : c.warning)),
-          hoverBackgroundColor: c.accent,
-          borderRadius: 5,
-          maxBarThickness: 30,
-        },
-        {
-          type: 'line',
-          label: 'Transaksi',
-          yAxisID: 'y1',
-          data: barisBulanan.map((r) => Number(r.transaksi) || 0),
-          borderColor: c.accent,
-          backgroundColor: c.accent,
-          borderWidth: 2,
-          tension: 0.3,
-          pointRadius: 3,
-          pointHoverRadius: 5,
-          pointBackgroundColor: c.primaryDark,
-        },
-      ],
-    };
-  }, [barisBulanan, bulan]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const chartTren = useMemo(() => {
-    const c = warnaTema();
-    return {
-      labels: titik.map((t) => t.label),
-      keys: titik.map((t) => t.kunci),
-      datasets: [
-        {
-          label: 'Pendapatan (Rp)',
-          yAxisID: 'y',
-          data: titik.map((t) => Number(t.omzet) || 0),
-          backgroundColor: titik.map((t) => (Number(t.transaksi) > 0 ? c.primary : c.warnSoft)),
-          hoverBackgroundColor: c.accent,
-          borderRadius: 4,
-          maxBarThickness: 24,
-        },
-        {
-          type: 'line',
-          label: 'Jumlah Pesanan',
-          yAxisID: 'y1',
-          data: titik.map((t) => Number(t.transaksi) || 0),
-          borderColor: c.accent,
-          backgroundColor: c.accent,
-          borderWidth: 2,
-          tension: 0.25,
-          pointRadius: titik.length > 24 ? 0 : 3,
-          pointHoverRadius: 5,
-          pointBackgroundColor: c.primaryDark,
-          fill: false,
-        },
-      ],
-    };
-  }, [titik]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const halamanSekarang = paginasi.halaman || 1;
   const totalHalaman = paginasi.total_halaman || 1;
   const dari = paginasi.total > 0 ? (halamanSekarang - 1) * (paginasi.per_halaman || 10) + 1 : 0;
@@ -614,10 +543,65 @@ export default function Omzet({
     const end = Math.min(totalHalaman, start + 4);
     return Array.from({ length: Math.max(1, end - start + 1) }, (_, i) => start + i);
   }, [halamanSekarang, totalHalaman]);
+
   const pindahHalaman = (hal) => {
     if (hal < 1 || hal > totalHalaman || hal === halamanSekarang) return;
     terapkan({ halaman: hal });
   };
+
+  const labelPeriode = label_periode || (
+    periode === 'hari_ini' ? 'Hari Ini'
+      : periode === '7_hari' ? '7 Hari Terakhir'
+        : periode === '30_hari' ? '30 Hari Terakhir'
+          : mode === 'bulanan' ? fmtBulan(bulan) : fmtTanggal(tanggal)
+  );
+
+  const chartHarian = useMemo(() => {
+    const c = warnaTema();
+    const baris = tren_harian || [];
+    return {
+      labels: baris.map((row) => row.label || String(row.tanggal || '').slice(8, 10)),
+      keys: baris.map((row) => row.kunci || row.tanggal),
+      datasets: [
+        {
+          type: 'bar',
+          label: 'Pendapatan (Rp)',
+          yAxisID: 'y',
+          data: baris.map((row) => Number(row.omzet) || 0),
+          backgroundColor: baris.map((row) => (row.tanggal === tanggal ? c.primaryDark : c.accent)),
+          hoverBackgroundColor: c.primary,
+          borderRadius: 5,
+          maxBarThickness: 30,
+        },
+      ],
+    };
+  }, [tren_harian, tanggal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const chartBulanan = useMemo(() => {
+    const c = warnaTema();
+    const baris = tren_bulanan || [];
+    return {
+      labels: baris.map((row) => row.label || row.kunci || row.bulan),
+      keys: baris.map((row) => row.kunci || row.bulan),
+      datasets: [
+        {
+          type: 'line',
+          label: 'Pendapatan Bulanan (Rp)',
+          yAxisID: 'y',
+          data: baris.map((row) => Number(row.omzet) || 0),
+          borderColor: c.primary,
+          backgroundColor: c.primarySoft,
+          borderWidth: 2.5,
+          pointBackgroundColor: c.primaryDark,
+          pointBorderColor: '#FFFFFF',
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          tension: 0.32,
+          fill: true,
+        },
+      ],
+    };
+  }, [tren_bulanan]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <StaffLayout title="Omzet">
@@ -629,18 +613,18 @@ export default function Omzet({
           <span className="kasir-readonly"><i className="bi bi-shield-check" aria-hidden="true"></i>{staf?.role}</span>
         </div>
 
-        <section className="card kasir-toolbar omzet-toolbar" aria-label="Filter tanggal, bulan, dan pembaruan data">
+        <section className="card kasir-toolbar omzet-toolbar" aria-label="Filter periode dan pembaruan data">
           <div className="kasir-toolbar-top">
             <div className="kasir-sync">
               <span className="kasir-sync-status">
                 <span className={`kasir-sync-dot${paused ? ' is-paused' : ' is-live'}`} aria-hidden="true"></span>
-                {paused ? 'Auto-refresh dijeda' : `Auto-refresh ${AUTO_REFRESH_MS / 1000} dtk`}
+                {paused ? 'Pembaruan otomatis dijeda' : `Pembaruan otomatis ${AUTO_REFRESH_MS / 1000} dtk`}
                 <span className="kasir-sync-sep">·</span>
                 Diperbarui {fmtTime(lastSync)}
               </span>
               <button type="button" className="kasir-sync-btn" onClick={reload} disabled={refreshing}>
                 <i className={`bi ${refreshing ? 'bi-arrow-repeat is-spinning' : 'bi-arrow-clockwise'}`} aria-hidden="true"></i>
-                {refreshing ? 'Memuat…' : 'Refresh'}
+                {refreshing ? 'Memuat…' : 'Muat Ulang'}
               </button>
               <button type="button" className={`kasir-sync-btn${paused ? ' is-paused' : ''}`} onClick={() => setPaused((v) => !v)}>
                 <i className={`bi ${paused ? 'bi-play-fill' : 'bi-pause-fill'}`} aria-hidden="true"></i>
@@ -649,36 +633,31 @@ export default function Omzet({
             </div>
             <span className="omzet-note">
               <i className="bi bi-info-circle" aria-hidden="true"></i>
-              Hanya pesanan <strong>lunas</strong>; pesanan batal atau belum dibayar tidak dihitung.
+              Hanya pesanan <strong>lunas</strong> yang dihitung sebagai pendapatan; pesanan batal atau belum dibayar tidak dihitung.
             </span>
           </div>
 
-          <div className="omzet-mode-row">
-            <div className="omzet-mode-switch" role="group" aria-label="Mode rincian omzet">
-              <button
-                type="button"
-                className={`omzet-mode-btn${aktifHarian ? ' is-active' : ''}`}
-                onClick={() => gantiMode('harian')}
-                aria-pressed={aktifHarian}
-              >
-                <i className="bi bi-calendar-day" aria-hidden="true"></i>Rincian Harian
-              </button>
-              <button
-                type="button"
-                className={`omzet-mode-btn${!aktifHarian ? ' is-active' : ''}`}
-                onClick={() => gantiMode('bulanan')}
-                aria-pressed={!aktifHarian}
-              >
-                <i className="bi bi-calendar-range" aria-hidden="true"></i>Rincian Bulanan
+          <div className="omzet-quick-row">
+            <div className="kasir-filter-scroll" role="group" aria-label="Filter periode cepat">
+              {QUICK_PERIODE.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`kasir-chip${periode === item.id ? ' is-active' : ''}`}
+                  aria-pressed={periode === item.id}
+                  onClick={() => pilihPeriode(item.id)}
+                >
+                  <i className={`bi ${item.icon}`} aria-hidden="true"></i>{item.label}
+                </button>
+              ))}
+              <span className="omzet-mode-indicator">
+                <i className="bi bi-crosshair" aria-hidden="true"></i>
+                Periode aktif: <strong>{labelPeriode}</strong>
+              </span>
+              <button type="button" className="omzet-reset-btn ms-auto" onClick={resetSemua}>
+                <i className="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Kembalikan ke Ringkasan
               </button>
             </div>
-            <span className="omzet-mode-indicator">
-              <i className="bi bi-crosshair" aria-hidden="true"></i>
-              Mode aktif: <strong>{aktifHarian ? 'Harian' : 'Bulanan'}</strong> · {labelPeriodeAktif}
-            </span>
-            <button type="button" className="omzet-reset-btn" onClick={resetSemua}>
-              <i className="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Reset / Kembali ke Ringkasan
-            </button>
           </div>
 
           <div className="omzet-filter-grid">
@@ -729,7 +708,7 @@ export default function Omzet({
                     value={q}
                     onChange={(e) => cariDebounced(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Escape') e.preventDefault(); }}
-                    placeholder="Kode / nama / meja / tipe / metode…"
+                    placeholder="Kode / nama / meja / tipe / metode pembayaran…"
                     autoComplete="off"
                   />
                   {q && (
@@ -741,16 +720,26 @@ export default function Omzet({
                 <button type="submit" className="omzet-search-btn">Cari</button>
               </div>
               <span className="omzet-field-hint">
-                Ketik <strong>YYYY-MM-DD</strong> / <strong>YYYY-MM</strong> untuk loncat periode.
+                Ketik <strong>YYYY-MM-DD</strong> atau <strong>YYYY-MM</strong> untuk loncat ke periode tersebut.
               </span>
             </form>
 
-            <div className="omzet-quick" aria-label="Pilihan cepat">
-              <button type="button" className={`kasir-chip${tanggal === today ? ' is-active' : ''}`} onClick={() => pilihTanggal(today)}>
-                <i className="bi bi-calendar-check" aria-hidden="true"></i>Hari Ini
+            <div className="omzet-mode-switch" role="group" aria-label="Mode rincian riwayat lengkap">
+              <button
+                type="button"
+                className={`omzet-mode-btn${mode === 'harian' && periode === 'kustom' ? ' is-active' : ''}`}
+                onClick={() => terapkan({ tanggal, mode: 'harian', periode: 'kustom' })}
+                aria-pressed={mode === 'harian' && periode === 'kustom'}
+              >
+                <i className="bi bi-calendar-day" aria-hidden="true"></i>Rincian Harian
               </button>
-              <button type="button" className={`kasir-chip${bulan === thisMonth ? ' is-active' : ''}`} onClick={() => pilihBulan(thisMonth)}>
-                <i className="bi bi-calendar3" aria-hidden="true"></i>Bulan Ini
+              <button
+                type="button"
+                className={`omzet-mode-btn${mode === 'bulanan' && periode === 'kustom' ? ' is-active' : ''}`}
+                onClick={() => terapkan({ bulan, mode: 'bulanan', periode: 'kustom' })}
+                aria-pressed={mode === 'bulanan' && periode === 'kustom'}
+              >
+                <i className="bi bi-calendar-range" aria-hidden="true"></i>Rincian Bulanan
               </button>
             </div>
           </div>
@@ -759,340 +748,275 @@ export default function Omzet({
         <div className="kasir-kpi-grid omzet-kpi-grid">
           <KpiCard
             icon="bi-wallet2"
-            label="Omzet Hari Ini"
-            value={rp(hari_ini?.omzet)}
-            foot={`${angka(hari_ini?.transaksi)} transaksi · ${fmtTanggalPendek(hari_ini?.tanggal || today).utama}`}
+            label="Total Pendapatan"
+            value={rp(kpi.omzet)}
+            foot={`Pesanan lunas · ${labelPeriode}`}
             variant="is-revenue"
           />
           <KpiCard
-            icon="bi-graph-up-arrow"
-            label="Omzet Bulan Ini"
-            value={rp(bulan_ini?.omzet)}
-            foot={`${angka(bulan_ini?.transaksi)} transaksi · ${fmtBulan(bulan_ini?.bulan || thisMonth)}`}
-            variant="is-revenue is-monthly"
+            icon="bi-receipt"
+            label="Total Transaksi"
+            value={angka(kpi.transaksi)}
+            foot={`Rata-rata ${rp(kpi.rata_rata)} per transaksi`}
           />
           <KpiCard
-            icon="bi-calendar-day"
-            label="Omzet Tanggal Dipilih"
-            value={rp(harian?.omzet)}
-            foot={`${angka(harian?.transaksi)} transaksi · rata-rata ${rp(harian?.rata_rata)}`}
+            icon="bi-basket"
+            label="Porsi/Item Terjual"
+            value={angka(kpi.porsi)}
+            foot={`${angka(kpi.varian)} varian item & topping`}
           />
           <KpiCard
-            icon="bi-calendar-range"
-            label="Omzet Bulan Dipilih"
-            value={rp(bulanan?.omzet)}
-            foot={`${angka(bulanan?.transaksi)} transaksi · rata-rata ${rp(bulanan?.rata_rata)}`}
+            icon="bi-hourglass-split"
+            label="Menunggu Pembayaran / Belum Lunas"
+            value={angka(kpi.pending)}
+            foot={`Total ${rp(kpi.pending_total)} menunggu verifikasi kasir`}
           />
         </div>
 
-        {/* Grafik riwayat pesanan + total pendapatan periode aktif */}
-        <section className={`card kasir-panel omzet-chart-card${aktifHarian ? ' is-active' : ''}`} aria-labelledby="omzet-tren-title">
-          <div className="kasir-panel-head">
-            <div>
-              <span className="omzet-panel-kicker"><i className="bi bi-bar-chart-line" aria-hidden="true"></i>Grafik Riwayat Pesanan</span>
-              <h5 id="omzet-tren-title" className="mb-1">
-                {aktifHarian ? 'Tren per Jam' : 'Tren per Hari'} · {tren.label || labelPeriodeAktif}
-              </h5>
-              <div className="small text-secondary">
-                {aktifHarian ? 'Klik batang Rincian Harian untuk memilih tanggal' : 'Klik batang Rincian Bulanan untuk memilih bulan'}
-                {' · '}{angka(tren.total_transaksi)} transaksi lunas
-                {q && <span className="omzet-filter-pill">Filter: “{q}”</span>}
-              </div>
-            </div>
-            <div className="omzet-panel-totals">
-              <span className="omzet-panel-total">{rp(tren.total_omzet)}</span>
-              <small className="text-secondary">Total pendapatan</small>
-            </div>
-          </div>
-          <OmzetChart
-            labels={chartTren.labels}
-            keys={chartTren.keys}
-            datasets={chartTren.datasets}
-            ariaLabel={`Grafik pendapatan dan jumlah pesanan ${tren.label || labelPeriodeAktif}`}
-            height={260}
-          />
-        </section>
-
-        <div className="omzet-grid">
-          <section className={`card kasir-panel omzet-chart-card${aktifHarian ? ' is-active' : ''}`} aria-labelledby="omzet-harian-title">
+        <div className="omzet-charts-grid">
+          <section className="card kasir-panel omzet-chart-card" aria-labelledby="omzet-harian-title">
             <div className="kasir-panel-head">
               <div>
-                <span className="omzet-panel-kicker"><i className="bi bi-calendar-day" aria-hidden="true"></i>Klik batang untuk drill-down tanggal</span>
-                <h5 id="omzet-harian-title" className="mb-1">Rincian Harian</h5>
-                <div className="small text-secondary">{fmtBulan(bulanDariTanggal)} · {barisHarian.length} hari</div>
+                <span className="omzet-panel-kicker"><i className="bi bi-bar-chart-line" aria-hidden="true"></i>Klik batang untuk memilih tanggal</span>
+                <h5 id="omzet-harian-title" className="mb-1">Tren Pendapatan Harian</h5>
+                <div className="small text-secondary">Grafik batang pendapatan lunas per hari</div>
               </div>
-              <span className="omzet-panel-total">{rp(totalHarian)}</span>
+              <span className="omzet-panel-total">{rp((tren_harian || []).reduce((sum, row) => sum + (Number(row.omzet) || 0), 0))}</span>
             </div>
-
-            {barisHarian.length === 0 ? (
+            {(tren_harian || []).length === 0 ? (
               <div className="kasir-empty">
                 <i className="bi bi-calendar-x" aria-hidden="true"></i>
-                <span>Belum ada hari pada bulan ini.</span>
+                <span>Belum ada data harian pada periode ini.</span>
               </div>
             ) : (
-              <>
-                <OmzetChart
-                  labels={chartHarian.labels}
-                  keys={chartHarian.keys}
-                  datasets={chartHarian.datasets}
-                  onSelect={pilihTanggal}
-                  ariaLabel="Grafik rincian omzet harian, klik batang untuk memilih tanggal"
-                  height={220}
-                />
-                <div className="omzet-table-wrap">
-                  <table className="omzet-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Tanggal</th>
-                        <th scope="col" className="num">Transaksi</th>
-                        <th scope="col" className="num">Omzet</th>
-                        <th scope="col" className="omzet-col-aksi"><span className="visually-hidden">Aksi</span></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {barisHarian.map((row) => {
-                        const label = fmtTanggalPendek(row.tanggal);
-                        const aktif = row.tanggal === filters?.tanggal;
-                        const kosong = !Number(row.transaksi);
-                        return (
-                          <tr key={row.tanggal} className={`${aktif ? 'is-selected' : ''}${kosong ? ' is-zero' : ''}`.trim()}>
-                            <td className="day">
-                              {label.utama}
-                              <small>{label.kecil}{row.tanggal === today ? ' · hari ini' : ''}</small>
-                            </td>
-                            <td className="num">{angka(row.transaksi)}</td>
-                            <td className="num">{rp(row.omzet)}</td>
-                            <td className="omzet-col-aksi">
-                              <button
-                                type="button"
-                                className="omzet-mini-btn"
-                                onClick={() => pilihTanggal(row.tanggal)}
-                                disabled={aktif}
-                              >
-                                {aktif ? 'Dipilih' : 'Lihat'}
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                    <tfoot>
-                      <tr>
-                        <td>Total bulan</td>
-                        <td className="num">{angka(transaksiHarian)}</td>
-                        <td className="num">{rp(totalHarian)}</td>
-                        <td className="omzet-col-aksi"></td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </>
+              <OmzetChart
+                labels={chartHarian.labels}
+                keys={chartHarian.keys}
+                datasets={chartHarian.datasets}
+                onSelect={pilihTanggal}
+                ariaLabel="Grafik batang pendapatan harian, klik batang untuk memilih tanggal"
+                height={250}
+              />
             )}
           </section>
 
-          <section className="card kasir-panel kasir-cta" aria-labelledby="omzet-terlaris-title">
-            <span className="kasir-cta-icon"><i className="bi bi-trophy" aria-hidden="true"></i></span>
-            <h5 id="omzet-terlaris-title" className="mb-1">Menu Terlaris</h5>
-            <p>Peringkat item, kuah, rasa, dan level pedas dari transaksi lunas dipindahkan ke halaman tersendiri.</p>
-            <Link className="btn btn-brand btn-sm" href="/menu-terlaris">
-              <i className="bi bi-bar-chart-line me-1" aria-hidden="true"></i>Buka Menu Terlaris
-            </Link>
-          </section>
-        </div>
-
-        <section className={`card kasir-panel omzet-chart-card${!aktifHarian ? ' is-active' : ''}`} aria-labelledby="omzet-bulanan-title">
-          <div className="kasir-panel-head">
-            <div>
-              <span className="omzet-panel-kicker"><i className="bi bi-calendar-range" aria-hidden="true"></i>Klik batang untuk drill-down bulan</span>
-              <h5 id="omzet-bulanan-title" className="mb-1">Rincian Bulanan</h5>
-              <div className="small text-secondary">Tahun {bulan.slice(0, 4)} · {barisBulanan.length} bulan</div>
+          <section className="card kasir-panel omzet-chart-card" aria-labelledby="omzet-bulanan-title">
+            <div className="kasir-panel-head">
+              <div>
+                <span className="omzet-panel-kicker"><i className="bi bi-graph-up" aria-hidden="true"></i>Klik titik untuk memilih bulan</span>
+                <h5 id="omzet-bulanan-title" className="mb-1">Tren Pendapatan Bulanan</h5>
+                <div className="small text-secondary">Grafik garis dan area pendapatan lunas 12 bulan terakhir</div>
+              </div>
+              <span className="omzet-panel-total">{rp((tren_bulanan || []).reduce((sum, row) => sum + (Number(row.omzet) || 0), 0))}</span>
             </div>
-            <span className="omzet-panel-total">{rp(totalBulanan)}</span>
-          </div>
-
-          {barisBulanan.length === 0 ? (
-            <div className="kasir-empty">
-              <i className="bi bi-calendar-x" aria-hidden="true"></i>
-              <span>Belum ada bulan pada tahun ini.</span>
-            </div>
-          ) : (
-            <>
+            {(tren_bulanan || []).length === 0 ? (
+              <div className="kasir-empty">
+                <i className="bi bi-graph-down" aria-hidden="true"></i>
+                <span>Belum ada data bulanan.</span>
+              </div>
+            ) : (
               <OmzetChart
                 labels={chartBulanan.labels}
                 keys={chartBulanan.keys}
                 datasets={chartBulanan.datasets}
                 onSelect={pilihBulan}
-                ariaLabel="Grafik rincian omzet bulanan, klik batang untuk memilih bulan"
-                height={220}
+                ariaLabel="Grafik garis dan area pendapatan bulanan, klik titik untuk memilih bulan"
+                height={250}
               />
-              <div className="omzet-table-wrap">
-                <table className="omzet-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Bulan</th>
-                      <th scope="col" className="num">Transaksi</th>
-                      <th scope="col" className="num">Omzet</th>
-                      <th scope="col" className="omzet-col-aksi"><span className="visually-hidden">Aksi</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {barisBulanan.map((row) => {
-                      const aktif = row.bulan === filters?.bulan;
-                      const kosong = !Number(row.transaksi);
-                      return (
-                        <tr key={row.bulan} className={`${aktif ? 'is-selected' : ''}${kosong ? ' is-zero' : ''}`.trim()}>
-                          <td className="day">
-                            {fmtBulan(row.bulan)}
-                            {row.bulan === thisMonth && <small>bulan berjalan</small>}
-                          </td>
-                          <td className="num">{angka(row.transaksi)}</td>
-                          <td className="num">{rp(row.omzet)}</td>
-                          <td className="omzet-col-aksi">
-                            <button type="button" className="omzet-mini-btn" onClick={() => pilihBulan(row.bulan)} disabled={aktif}>
-                              {aktif ? 'Dipilih' : 'Pilih'}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td>Total tahun</td>
-                      <td className="num">{angka(transaksiBulanan)}</td>
-                      <td className="num">{rp(totalBulanan)}</td>
-                      <td className="omzet-col-aksi"></td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </>
-          )}
-        </section>
+            )}
+          </section>
+        </div>
 
-        <section className="card kasir-panel" aria-labelledby="omzet-riwayat-title">
+        <section className="card kasir-panel" aria-labelledby="omzet-terakhir-title">
           <div className="kasir-panel-head">
             <div>
-              <h5 id="omzet-riwayat-title" className="mb-1">Tabel Riwayat Pesanan Lunas</h5>
+              <h5 id="omzet-terakhir-title" className="mb-1">Transaksi Terakhir</h5>
               <div className="small text-secondary">
-                {aktifHarian ? 'Tanggal' : 'Bulan'}: <strong>{labelPeriodeAktif}</strong>
+                {labelPeriode} · {angka((transaksi_terakhir || []).length)} transaksi terbaru
                 {q && <> · Pencarian: <strong>“{q}”</strong></>}
-                {' · '}{angka(paginasi.total)} transaksi lunas
               </div>
             </div>
-            <button type="button" className="omzet-reset-btn" onClick={resetSemua}>
-              <i className="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Reset / Kembali ke Ringkasan
+            <button type="button" className="btn btn-sm btn-outline-brand" onClick={() => setLihatSemua((v) => !v)}>
+              <i className={`bi ${lihatSemua ? 'bi-chevron-up' : 'bi-list-ul'} me-1`} aria-hidden="true"></i>
+              {lihatSemua ? 'Tutup Semua' : 'Lihat Semua'}
             </button>
           </div>
 
-          {daftarRiwayat.length === 0 ? (
+          {(transaksi_terakhir || []).length === 0 ? (
             <div className="kasir-empty">
               <i className="bi bi-inbox" aria-hidden="true"></i>
               <span>
                 {q
-                  ? `Tidak ada pesanan lunas yang cocok dengan “${q}” pada ${labelPeriodeAktif}.`
-                  : `Belum ada transaksi lunas pada ${labelPeriodeAktif}.`}
+                  ? `Tidak ada transaksi yang cocok dengan “${q}” pada ${labelPeriode}.`
+                  : `Belum ada transaksi pada ${labelPeriode}.`}
               </span>
-              {(q || tanggal !== today || bulan !== thisMonth) && (
-                <button type="button" className="omzet-link" onClick={resetSemua}>Reset filter</button>
-              )}
             </div>
           ) : (
-            <>
-              <div className="table-responsive">
-                <table className="table kasir-table align-middle mb-0 omzet-riwayat-table">
-                  <thead>
-                    <tr>
-                      <th>Waktu / Tanggal</th>
-                      <th>Kode Pesanan</th>
-                      <th>Nama</th>
-                      <th>Tipe &amp; Meja</th>
-                      <th className="d-none d-xl-table-cell">Item / Racikan</th>
-                      <th className="d-none d-lg-table-cell">Kasir / Penyetuju</th>
-                      <th>Status</th>
-                      <th className="text-end">Total</th>
-                      <th className="text-end">Detail</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {daftarRiwayat.map((o) => {
-                      const daftar = racikanDari(o);
-                      const jOrang = Number(o.jumlah_orang) || daftar.length;
-                      return (
-                        <tr
-                          key={o.id}
-                          className="kasir-row"
-                          onClick={() => setDetail(o)}
-                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(o); } }}
-                          tabIndex={0}
-                          role="button"
-                          aria-label={`Lihat detail ${o.kode}`}
-                        >
-                          <td>
-                            <span className="kasir-row-main">{fmtDateTime(o.dibuat_pada)}</span>
-                            <div className="kasir-row-sub">{o.dibuat_pada ? new Date(o.dibuat_pada).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}</div>
-                          </td>
-                          <td className="kasir-row-code"><strong>{o.kode}</strong></td>
-                          <td><span className="kasir-row-main">{o.nama_pelanggan}</span><div className="kasir-row-sub">{jOrang} orang</div></td>
-                          <td>
-                            <span className="kasir-row-main">{labelTipePesanan(o)}</span>
-                            <div className="kasir-row-sub text-capitalize">{o.metode_bayar || 'tunai'}</div>
-                          </td>
-                          <td className="d-none d-xl-table-cell">
-                            <span className="kasir-row-main">{jumlahItem(o)} item · {jOrang} orang</span>
-                            <div className="kasir-row-sub">{ringkasItem(o)}</div>
-                          </td>
-                          <td className="d-none d-lg-table-cell">
-                            <span className="kasir-row-main">{namaPenyetuju(o)}</span>
-                            <div className="kasir-row-sub">snapshot penyetuju</div>
-                          </td>
-                          <td>
-                            <div className="kasir-row-badges">
-                              <span className="badge text-bg-success">{labelStatusPembayaran(o.status_pembayaran)}</span>
-                              <span className="badge text-bg-primary">{labelStatusPesanan(o.status_pesanan)}</span>
-                            </div>
-                          </td>
-                          <td className="text-end"><strong className="text-brand">{rp(o.tot_harga)}</strong></td>
-                          <td className="text-end">
-                            <button
-                              type="button"
-                              className="omzet-mini-btn"
-                              onClick={(e) => { e.stopPropagation(); setDetail(o); }}
-                            >
-                              Detail
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <div className="omzet-pagination" aria-label="Navigasi halaman riwayat">
-                <span className="omzet-pagination-info">
-                  Menampilkan {angka(dari)}–{angka(sampai)} dari {angka(paginasi.total)} transaksi lunas
-                </span>
-                <div className="omzet-pagination-btns">
-                  <button type="button" className="omzet-mini-btn" disabled={halamanSekarang <= 1} onClick={() => pindahHalaman(halamanSekarang - 1)}>
-                    <i className="bi bi-chevron-left" aria-hidden="true"></i> Sebelumnya
-                  </button>
-                  {halamanList.map((hal) => (
-                    <button
-                      key={hal}
-                      type="button"
-                      className={`omzet-mini-btn${hal === halamanSekarang ? ' is-active' : ''}`}
-                      aria-current={hal === halamanSekarang ? 'page' : undefined}
-                      onClick={() => pindahHalaman(hal)}
+            <div className="table-responsive">
+              <table className="table kasir-table align-middle mb-0 omzet-recent-table">
+                <thead>
+                  <tr>
+                    <th>No. Transaksi</th>
+                    <th>Kasir</th>
+                    <th>Waktu</th>
+                    <th className="text-end">Total</th>
+                    <th>Metode Pembayaran</th>
+                    <th>Status</th>
+                    <th className="text-end">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(transaksi_terakhir || []).map((o) => (
+                    <tr
+                      key={o.id}
+                      className="kasir-row"
+                      onClick={() => setDetail(o)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(o); } }}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`Lihat detail ${o.kode}`}
                     >
-                      {hal}
-                    </button>
+                      <td className="kasir-row-code"><strong>{o.kode}</strong></td>
+                      <td>
+                        <span className="kasir-row-main">{namaKasir(o)}</span>
+                        <div className="kasir-row-sub">{o.nama_pelanggan}</div>
+                      </td>
+                      <td>
+                        <span className="kasir-row-main">{fmtDateTime(o.dibuat_pada)}</span>
+                        <div className="kasir-row-sub">{labelTipePesanan(o)}</div>
+                      </td>
+                      <td className="text-end"><strong className="text-brand">{rp(o.tot_harga)}</strong></td>
+                      <td><span className="badge text-bg-light border text-dark">{labelMetodeBayar(o.metode_bayar)}</span></td>
+                      <td><StatusTransaksi order={o} /></td>
+                      <td className="text-end">
+                        <button
+                          type="button"
+                          className="omzet-mini-btn"
+                          onClick={(e) => { e.stopPropagation(); setDetail(o); }}
+                        >
+                          Detail
+                        </button>
+                      </td>
+                    </tr>
                   ))}
-                  <button type="button" className="omzet-mini-btn" disabled={halamanSekarang >= totalHalaman} onClick={() => pindahHalaman(halamanSekarang + 1)}>
-                    Berikutnya <i className="bi bi-chevron-right" aria-hidden="true"></i>
-                  </button>
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {lihatSemua && (
+            <div className="omzet-all-history">
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+                <div>
+                  <h6 className="fw-bold mb-1">Riwayat Lengkap Pesanan Lunas</h6>
+                  <div className="small text-secondary">
+                    {mode === 'bulanan' ? 'Bulan' : 'Tanggal'}: <strong>{labelPeriode}</strong>
+                    {' · '}{angka(paginasi.total)} transaksi lunas
+                  </div>
                 </div>
+                <button type="button" className="omzet-reset-btn" onClick={resetSemua}>
+                  <i className="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Atur Ulang Filter
+                </button>
               </div>
-            </>
+
+              {riwayat.length === 0 ? (
+                <div className="kasir-empty">
+                  <i className="bi bi-inbox" aria-hidden="true"></i>
+                  <span>Belum ada transaksi lunas pada periode ini.</span>
+                </div>
+              ) : (
+                <>
+                  <div className="table-responsive">
+                    <table className="table kasir-table align-middle mb-0 omzet-riwayat-table">
+                      <thead>
+                        <tr>
+                          <th>Waktu / Tanggal</th>
+                          <th>Kode Pesanan</th>
+                          <th>Nama</th>
+                          <th>Tipe &amp; Meja</th>
+                          <th className="d-none d-xl-table-cell">Item / Racikan</th>
+                          <th className="d-none d-lg-table-cell">Kasir / Penyetuju</th>
+                          <th>Metode</th>
+                          <th>Status</th>
+                          <th className="text-end">Total</th>
+                          <th className="text-end">Detail</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {riwayat.map((o) => {
+                          const daftar = racikanDari(o);
+                          const jOrang = Number(o.jumlah_orang) || daftar.length;
+                          return (
+                            <tr
+                              key={o.id}
+                              className="kasir-row"
+                              onClick={() => setDetail(o)}
+                              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(o); } }}
+                              tabIndex={0}
+                              role="button"
+                              aria-label={`Lihat detail ${o.kode}`}
+                            >
+                              <td>
+                                <span className="kasir-row-main">{fmtDateTime(o.dibuat_pada)}</span>
+                              </td>
+                              <td className="kasir-row-code"><strong>{o.kode}</strong></td>
+                              <td><span className="kasir-row-main">{o.nama_pelanggan}</span><div className="kasir-row-sub">{jOrang} orang</div></td>
+                              <td>
+                                <span className="kasir-row-main">{labelTipePesanan(o)}</span>
+                              </td>
+                              <td className="d-none d-xl-table-cell">
+                                <span className="kasir-row-main">{jumlahItem(o)} item · {jOrang} orang</span>
+                                <div className="kasir-row-sub">{ringkasItem(o)}</div>
+                              </td>
+                              <td className="d-none d-lg-table-cell">
+                                <span className="kasir-row-main">{namaKasir(o)}</span>
+                                <div className="kasir-row-sub">penyetuju saat transaksi</div>
+                              </td>
+                              <td><span className="badge text-bg-light border text-dark">{labelMetodeBayar(o.metode_bayar)}</span></td>
+                              <td><StatusTransaksi order={o} /></td>
+                              <td className="text-end"><strong className="text-brand">{rp(o.tot_harga)}</strong></td>
+                              <td className="text-end">
+                                <button
+                                  type="button"
+                                  className="omzet-mini-btn"
+                                  onClick={(e) => { e.stopPropagation(); setDetail(o); }}
+                                >
+                                  Detail
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="omzet-pagination" aria-label="Navigasi halaman riwayat">
+                    <span className="omzet-pagination-info">
+                      Menampilkan {angka(dari)}–{angka(sampai)} dari {angka(paginasi.total)} transaksi lunas
+                    </span>
+                    <div className="omzet-pagination-btns">
+                      <button type="button" className="omzet-mini-btn" disabled={halamanSekarang <= 1} onClick={() => pindahHalaman(halamanSekarang - 1)}>
+                        <i className="bi bi-chevron-left" aria-hidden="true"></i> Sebelumnya
+                      </button>
+                      {halamanList.map((hal) => (
+                        <button
+                          key={hal}
+                          type="button"
+                          className={`omzet-mini-btn${hal === halamanSekarang ? ' is-active' : ''}`}
+                          aria-current={hal === halamanSekarang ? 'page' : undefined}
+                          onClick={() => pindahHalaman(hal)}
+                        >
+                          {hal}
+                        </button>
+                      ))}
+                      <button type="button" className="omzet-mini-btn" disabled={halamanSekarang >= totalHalaman} onClick={() => pindahHalaman(halamanSekarang + 1)}>
+                        Berikutnya <i className="bi bi-chevron-right" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </section>
 

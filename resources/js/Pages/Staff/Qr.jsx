@@ -74,7 +74,7 @@ export default function Qr({ meja, mejaList, mejaData = [], url, urlTakeaway }) 
                     <label className="form-label small fw-semibold mb-1">Buat jumlah meja</label>
                     <input type="number" min="1" max="200" className="form-control form-control-sm" style={{ width: 100 }} value={jumlah} onChange={(e) => setJumlah(e.target.value)} />
                   </div>
-                  <button type="submit" className="btn btn-sm btn-outline-brand"><i className="bi bi-magic me-1"></i>Generate</button>
+                  <button type="submit" className="btn btn-sm btn-outline-brand"><i className="bi bi-magic me-1"></i>Buat QR</button>
                 </form>
               </div>
             </div>
@@ -90,7 +90,7 @@ export default function Qr({ meja, mejaList, mejaData = [], url, urlTakeaway }) 
               <img src={qrSrc(urlTakeaway)} alt="QR Kasir Take Away" width="280" height="280" />
             </div>
             <h4 className="fw-bold mb-1">Bawa Pulang</h4>
-            <p className="text-secondary small mb-1">Scan untuk memesan tanpa meja.</p>
+            <p className="text-secondary small mb-1">Pindai untuk memesan tanpa meja.</p>
             <p className="qr-url mb-0">{urlTakeaway}</p>
           </div>
         </div>
@@ -112,7 +112,7 @@ export default function Qr({ meja, mejaList, mejaData = [], url, urlTakeaway }) 
               <img src={qrSrc(url)} alt={`QR Meja ${meja}`} width="280" height="280" />
             </div>
             <h4 className="fw-bold mb-1">Meja {meja}</h4>
-            <p className="text-secondary small mb-1">Scan untuk memesan di meja ini.</p>
+            <p className="text-secondary small mb-1">Pindai untuk memesan di meja ini.</p>
             <p className="qr-url mb-0">{url}</p>
           </div>
         </div>
@@ -154,7 +154,7 @@ export default function Qr({ meja, mejaList, mejaData = [], url, urlTakeaway }) 
                             </a>
                             {!readOnly && (
                               <>
-                                <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setEdit({ id: m.id, nomor_meja: m.nomor_meja })}>Edit</button>
+                                <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setEdit({ id: m.id, nomor_meja: m.nomor_meja })}>Ubah</button>
                                 <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setHapus(m)}>Hapus</button>
                               </>
                             )}
@@ -171,10 +171,10 @@ export default function Qr({ meja, mejaList, mejaData = [], url, urlTakeaway }) 
       </div>
 
       {edit && (
-        <div className="logout-modal-backdrop" role="dialog" aria-modal="true" aria-label="Edit nomor meja">
+        <div className="logout-modal-backdrop" role="dialog" aria-modal="true" aria-label="Ubah nomor meja">
           <div className="card card-soft logout-modal">
             <div className="card-body p-4">
-              <h5 className="fw-bold mb-1">Edit Nomor Meja</h5>
+              <h5 className="fw-bold mb-1">Ubah Nomor Meja</h5>
               <p className="text-secondary small mb-3">Mengubah nomor meja akan otomatis mengubah URL QR meja ini.</p>
               <form onSubmit={simpanEdit}>
                 <label className="form-label fw-semibold">Nomor Meja</label>
